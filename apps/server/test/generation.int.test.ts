@@ -186,6 +186,24 @@ it('marks fake output and its provider/model explicitly', async () => {
   expect(result.generation.llm.provider).toBe('fake');
 });
 
+it('keeps unavailable historical metrics distinct from measured silence', async () => {
+  const result = await extract([cue('word '.repeat(25))], new FakeLlmProvider(), 'fake');
+  await t.deps.db.db
+    .update(processingSteps)
+    .set({ metadata: {} })
+    .where(eq(processingSteps.runId, result.document.processingRunId));
+  const historical = await generationInfo(
+    t.deps.db.db,
+    wid,
+    result.document.processingRunId,
+    result.document.model,
+  );
+  expect(historical.wordCount).toBeNull();
+  expect(historical.speechDurationMs).toBeNull();
+  expect(historical.llm.used).toBeNull();
+  expect(historical.testData).toBe(true);
+});
+
 it('passes different mocked Groq transcripts through Gemini HTTP to different stored summaries', async () => {
   const limiter = { reserve: () => Promise.resolve(), available: () => Promise.resolve(true) };
   let calls = 0;

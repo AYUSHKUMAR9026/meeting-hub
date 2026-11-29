@@ -7648,7 +7648,7 @@ export interface components {
                 llm: {
                     provider: string;
                     model: string;
-                    used: boolean;
+                    used: boolean | null;
                 };
                 wordCount: number | null;
                 segmentCount: number | null;
@@ -8561,7 +8561,7 @@ export interface components {
                 llm: {
                     provider: string;
                     model: string;
-                    used: boolean;
+                    used: boolean | null;
                 };
                 wordCount: number | null;
                 segmentCount: number | null;

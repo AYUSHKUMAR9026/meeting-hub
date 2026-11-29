@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const generationInfoSchema = z.object({
   transcription: z.object({ provider: z.string(), model: z.string() }),
-  llm: z.object({ provider: z.string(), model: z.string(), used: z.boolean() }),
+  llm: z.object({ provider: z.string(), model: z.string(), used: z.boolean().nullable() }),
   wordCount: z.number().nonnegative().nullable(),
   segmentCount: z.number().nonnegative().nullable(),
   speechDurationMs: z.number().nonnegative().nullable(),

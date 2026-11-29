@@ -264,9 +264,14 @@ export async function transcribeTracks(
       audio: SpeechAudio;
       speaker: AttendanceSpeaker;
     }[] = [];
+    let sourcePeakRms = 0;
     for (const track of tracks) {
       request.signal.throwIfAborted();
       const audio = await download(track.recording, join(dir, track.recording.id));
+      sourcePeakRms = audio.frames.reduce(
+        (peak, frame) => Math.max(peak, frame.rms),
+        sourcePeakRms,
+      );
       if (provider.name === 'fake' || audio.ranges.length)
         prepared.push({
           record: track.recording,
@@ -376,10 +381,7 @@ export async function transcribeTracks(
                     0,
                   ),
                   speechSecondsSent,
-                  peakRms: prepared.reduce(
-                    (n, p) => p.audio.frames.reduce((peak, f) => Math.max(peak, f.rms), n),
-                    0,
-                  ),
+                  peakRms: sourcePeakRms,
                   trackCount: prepared.length,
                 },
               }

@@ -3864,7 +3864,10 @@
                         "type": "string"
                       },
                       "used": {
-                        "type": "boolean"
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -8069,7 +8072,10 @@
                         "type": "string"
                       },
                       "used": {
-                        "type": "boolean"
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "required": [

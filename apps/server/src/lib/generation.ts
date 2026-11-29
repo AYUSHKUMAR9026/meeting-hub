@@ -70,7 +70,7 @@ export async function generationInfo(
     llm: {
       provider: llmProvider,
       model: typeof llm.model === 'string' ? llm.model : documentModel,
-      used: llm.llmUsed === true,
+      used: typeof llm.llmUsed === 'boolean' ? llm.llmUsed : null,
     },
     wordCount: count(stt.wordCount),
     segmentCount: count(stt.segmentCount),
