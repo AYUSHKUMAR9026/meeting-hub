@@ -36,6 +36,33 @@ export function DecisionPdf({ meetingId }: { meetingId: string }) {
   return (
     <section className="grid gap-3" aria-label="Decision PDF">
       <h2 className="text-lg font-semibold">Decision PDF</h2>
+      {result?.generation && (
+        <div aria-label="How this result was made" className="text-sm">
+          {result.generation.testData && (
+            <p className="font-semibold text-red-700">TEST DATA (fake provider)</p>
+          )}
+          {result.generation.status === 'no_speech' && <p role="status">No speech detected.</p>}
+          {result.generation.status === 'insufficient_speech' && (
+            <p role="status">Too little speech to summarize.</p>
+          )}
+          <p>
+            Transcription: {result.generation.transcription.provider} (
+            {result.generation.transcription.model})
+          </p>
+          <p>
+            LLM: {result.generation.llm.provider} ({result.generation.llm.model})
+            {['no_speech', 'insufficient_speech'].includes(result.generation.status)
+              ? ' — not called'
+              : ''}
+          </p>
+          <p>
+            Words: {result.generation.wordCount ?? 'unavailable'} · Speech:{' '}
+            {result.generation.speechDurationMs === null
+              ? 'unavailable'
+              : `${(result.generation.speechDurationMs / 1000).toFixed(1)} s`}
+          </p>
+        </div>
+      )}
       {result?.pending && (
         <p role="status">The PDF is being generated. Previous versions remain available.</p>
       )}

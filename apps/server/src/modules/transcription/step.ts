@@ -6,9 +6,12 @@ import {
   transcriptSpeakers,
   transcripts,
   workspaceSettings,
+  processingSteps,
+  sql,
 } from '@meeting-hub/db';
 
 import type { Database, Transaction } from '../../lib/db';
+import { speechAssessment } from '../../lib/generation';
 import { PermanentError } from '../../lib/errors';
 import type { ObjectStorage } from '../media';
 import type { RunRef, StepDefinition } from '../processing';
@@ -29,6 +32,7 @@ async function completeTranscript(
   transcript: Transcript,
   result: CompletedResult,
   roster: AttendanceSpeaker[] = [],
+  model = 'unknown',
 ) {
   const segments = result.segments
     .map((segment) => ({
@@ -39,6 +43,25 @@ async function completeTranscript(
     .filter((segment) => segment.startMs < segment.endMs);
   const labels = [...new Set(segments.map((segment) => segment.speaker))];
   try {
+    const metrics = {
+      provider: transcript.provider,
+      model,
+      ...speechAssessment(segments),
+      speechDurationMs: result.telemetry?.speechDurationMs ?? null,
+      speechSecondsSent: result.telemetry?.speechSecondsSent ?? null,
+      peakRms: result.telemetry?.peakRms ?? null,
+      trackCount: result.telemetry?.trackCount ?? null,
+    };
+    await tx
+      .update(processingSteps)
+      .set({ metadata: sql`${processingSteps.metadata} || ${JSON.stringify(metrics)}::jsonb` })
+      .where(
+        and(
+          eq(processingSteps.runId, transcript.processingRunId),
+          eq(processingSteps.workspaceId, transcript.workspaceId),
+          eq(processingSteps.name, 'transcribe'),
+        ),
+      );
     const speakers = labels.length
       ? await tx
           .insert(transcriptSpeakers)
@@ -171,7 +194,7 @@ export function transcribeStep(options: {
           const result = await provider.getResult(existing.providerJobId, signal);
           if (result.status === 'pending') return { wait, commit: async () => {}, discard };
           return {
-            commit: ({ tx }) => completeTranscript(tx, existing, result),
+            commit: ({ tx }) => completeTranscript(tx, existing, result, [], provider.model),
             discard,
           };
         }
@@ -217,7 +240,13 @@ export function transcribeStep(options: {
                     fallbackReason: direct.fallbackReason,
                   })
                   .returning();
-                await completeTranscript(tx, transcript!, direct.result, direct.speakers);
+                await completeTranscript(
+                  tx,
+                  transcript!,
+                  direct.result,
+                  direct.speakers,
+                  provider.model,
+                );
               },
             };
         }

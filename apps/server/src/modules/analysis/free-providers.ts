@@ -124,6 +124,7 @@ abstract class FreeLlmProvider implements LlmProvider {
 }
 
 export class GeminiLlmProvider extends FreeLlmProvider {
+  readonly name = 'gemini';
   async generateStructured(
     prompt: string,
     jsonSchema: Record<string, unknown>,
@@ -161,6 +162,8 @@ export class GeminiLlmProvider extends FreeLlmProvider {
         .join('') ?? '';
     return {
       result: candidate?.finishReason === 'STOP' ? parseJson(text) : null,
+      provider: this.name,
+      model: this.model,
       inputTokens: result.data.usageMetadata?.promptTokenCount ?? 0,
       outputTokens:
         (result.data.usageMetadata?.candidatesTokenCount ?? 0) +
@@ -170,6 +173,7 @@ export class GeminiLlmProvider extends FreeLlmProvider {
 }
 
 export class GroqLlmProvider extends FreeLlmProvider {
+  readonly name = 'groq';
   async generateStructured(
     prompt: string,
     jsonSchema: Record<string, unknown>,
@@ -211,6 +215,8 @@ export class GroqLlmProvider extends FreeLlmProvider {
     const choice = result.data.choices[0];
     return {
       result: choice?.finish_reason === 'stop' ? parseJson(choice.message.content ?? '') : null,
+      provider: this.name,
+      model: this.model,
       inputTokens: result.data.usage.prompt_tokens,
       outputTokens: result.data.usage.completion_tokens,
     };
@@ -219,6 +225,7 @@ export class GroqLlmProvider extends FreeLlmProvider {
 
 /** Only quota exhaustion triggers fallback. Both providers retain their own shared limits. */
 export class FallbackLlmProvider implements LlmProvider {
+  readonly name = 'fallback';
   readonly external = true;
   readonly contextBudget: number;
   readonly model: string;

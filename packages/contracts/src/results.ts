@@ -1,11 +1,24 @@
 import { z } from 'zod';
 
+export const generationInfoSchema = z.object({
+  transcription: z.object({ provider: z.string(), model: z.string() }),
+  llm: z.object({ provider: z.string(), model: z.string(), used: z.boolean() }),
+  wordCount: z.number().nonnegative().nullable(),
+  segmentCount: z.number().nonnegative().nullable(),
+  speechDurationMs: z.number().nonnegative().nullable(),
+  speechSecondsSent: z.number().nonnegative().nullable(),
+  status: z.enum(['no_speech', 'insufficient_speech', 'summarized', 'legacy_unknown']),
+  testData: z.boolean(),
+});
+export type GenerationInfo = z.infer<typeof generationInfoSchema>;
+
 export const savedResultSchema = z
   .object({
     state: z.enum(['pending', 'ready', 'failed']),
     pending: z.boolean(),
     transcriptPurged: z.boolean(),
     temporaryAudio: z.boolean(),
+    generation: generationInfoSchema.nullable(),
     files: z.array(
       z.object({
         id: z.uuid(),

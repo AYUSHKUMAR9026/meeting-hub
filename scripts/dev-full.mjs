@@ -4,6 +4,12 @@ import { createServer } from 'node:net';
 
 if (!existsSync('.env.local')) copyFileSync('.env.local.example', '.env.local');
 process.loadEnvFile('.env.local');
+// Synthetic providers require an explicit environment selection or this flag.
+if (process.argv.includes('--fake')) {
+  process.env.TRANSCRIPTION_PROVIDER = 'fake';
+  process.env.LLM_PROVIDER = 'fake';
+  delete process.env.LLM_FALLBACK_PROVIDER;
+}
 const packageManager = process.env.npm_execpath;
 if (!packageManager) throw new Error('Run this script with pnpm dev:full.');
 const scriptPackageManager = /\.[cm]?js$/.test(packageManager);

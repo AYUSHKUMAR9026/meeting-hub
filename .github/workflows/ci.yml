@@ -100,7 +100,7 @@ jobs:
         run: pnpm infra:up
 
       - name: Local-dev environment (dev defaults match the compose services)
-        run: cp .env.example .env
+        run: cp .env.example .env && echo 'TRANSCRIPTION_PROVIDER=fake' >> .env && echo 'LLM_PROVIDER=fake' >> .env
 
       - run: pnpm db:migrate
 

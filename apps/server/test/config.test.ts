@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, parseFlagOverrides } from '../src/lib/config';
 
 const validEnv = {
+  TRANSCRIPTION_PROVIDER: 'fake',
+  LLM_PROVIDER: 'fake',
   WEB_ORIGIN: 'http://localhost:3000',
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',

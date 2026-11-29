@@ -21,7 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: cp .env.example .env
+      - run: cp .env.example .env && echo 'TRANSCRIPTION_PROVIDER=fake' >> .env && echo 'LLM_PROVIDER=fake' >> .env
       - run: pnpm infra:up
       - run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.host-gateway.yml --profile rooms up -d --wait livekit-server livekit-egress
       - run: pnpm db:migrate

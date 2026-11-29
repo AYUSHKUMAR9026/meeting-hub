@@ -135,6 +135,7 @@ export function prepareMediaStep(options: PrepareMediaOptions): StepDefinition {
               : (info.durationMs ?? normalized.durationMs);
           return {
             metadata: {
+              provider: 'ffmpeg',
               format: info.formatName,
               inputCodec: info.audio.codec,
               durationMs,

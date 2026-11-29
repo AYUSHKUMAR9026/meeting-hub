@@ -1,4 +1,4 @@
-import type { MeetingDocumentResponse } from '@meeting-hub/contracts';
+import type { MeetingDocumentResponse, GenerationInfo } from '@meeting-hub/contracts';
 import { timecode, type ExportBlock } from '../exports';
 import { meetingDateTime } from './policy';
 
@@ -10,6 +10,7 @@ export function assemblePdf(input: {
   durationMs: number | null;
   participants: string[];
   document: NonNullable<MeetingDocumentResponse['document']>;
+  generation?: GenerationInfo;
   transcript?: { startMs: number; speaker: string; text: string }[];
 }): ExportBlock[] {
   const blocks: ExportBlock[] = [];
@@ -22,10 +23,13 @@ export function assemblePdf(input: {
   add('Summary', 2);
   add(input.document.summary.paragraph);
   for (const bullet of input.document.summary.bullets) add('• ' + bullet);
+  if (!input.document.decisions.length && !input.document.actionItems.length)
+    add('No decisions or action items were identified.');
   for (const [heading, items] of [
     ['Decisions', input.document.decisions],
     ['Action items', input.document.actionItems],
   ] as const) {
+    if (!items.length) continue;
     add(heading, 2);
     for (const item of items) {
       add(item.title + ' — ' + item.status);
@@ -51,6 +55,17 @@ export function assemblePdf(input: {
     add('Transcript appendix', 2);
     for (const cue of input.transcript)
       add(`[${timecode(cue.startMs)}] ${cue.speaker}: ${cue.text}`);
+  }
+  const g = input.generation;
+  if (g) {
+    if (g.testData)
+      blocks.push({ text: 'TEST DATA (fake provider)', color: '#b91c1c', footer: true });
+    const speech =
+      g.speechDurationMs === null ? 'unavailable' : `${(g.speechDurationMs / 1000).toFixed(1)} s`;
+    blocks.push({
+      text: `Transcription: ${g.transcription.provider} (${g.transcription.model}) | LLM: ${g.llm.provider} (${g.llm.model})${g.status === 'no_speech' || g.status === 'insufficient_speech' ? ' — not called' : ''} | Words: ${g.wordCount ?? 'unavailable'} | Speech: ${speech}`,
+      footer: true,
+    });
   }
   return blocks;
 }

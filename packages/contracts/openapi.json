@@ -3834,6 +3834,118 @@
           "temporaryAudio": {
             "type": "boolean"
           },
+          "generation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "transcription": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model"
+                    ]
+                  },
+                  "llm": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model",
+                      "used"
+                    ]
+                  },
+                  "wordCount": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "segmentCount": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "speechDurationMs": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "speechSecondsSent": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "no_speech",
+                      "insufficient_speech",
+                      "summarized",
+                      "legacy_unknown"
+                    ]
+                  },
+                  "testData": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "transcription",
+                  "llm",
+                  "wordCount",
+                  "segmentCount",
+                  "speechDurationMs",
+                  "speechSecondsSent",
+                  "status",
+                  "testData"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "files": {
             "type": "array",
             "items": {
@@ -3882,6 +3994,7 @@
           "pending",
           "transcriptPurged",
           "temporaryAudio",
+          "generation",
           "files"
         ]
       },
@@ -7925,6 +8038,121 @@
           "temporaryAudio": {
             "type": "boolean"
           },
+          "generation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "transcription": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "llm": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model",
+                      "used"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "wordCount": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "segmentCount": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "speechDurationMs": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "speechSecondsSent": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "no_speech",
+                      "insufficient_speech",
+                      "summarized",
+                      "legacy_unknown"
+                    ]
+                  },
+                  "testData": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "transcription",
+                  "llm",
+                  "wordCount",
+                  "segmentCount",
+                  "speechDurationMs",
+                  "speechSecondsSent",
+                  "status",
+                  "testData"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "files": {
             "type": "array",
             "items": {
@@ -7974,6 +8202,7 @@
           "pending",
           "transcriptPurged",
           "temporaryAudio",
+          "generation",
           "files"
         ],
         "additionalProperties": false

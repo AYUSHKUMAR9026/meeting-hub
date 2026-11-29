@@ -243,7 +243,7 @@ describe('PDF result and retention', () => {
           expect.objectContaining({
             name: 'Transcription',
             state: 'misconfigured',
-            reason: 'Allow external AI processing is off.',
+            reason: expect.stringContaining('Allow external AI processing is off.'),
           }),
         ]),
       );

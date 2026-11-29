@@ -2,20 +2,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Room, DisconnectReason } from 'livekit-client';
 import { useParams, useRouter } from 'next/navigation';
-import {
-  LiveKitRoom,
-  VideoConference,
-  PreJoin,
-  type LocalUserChoices,
-} from '@livekit/components-react';
+import { LiveKitRoom, PreJoin, type LocalUserChoices } from '@livekit/components-react';
 import '@livekit/components-styles';
 import { api, problemMessage } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/components/app/workspace-context';
 import { RoomExtras } from '@/components/meetings/room-extras';
 import { AiDisclosure } from '@/components/meetings/ai-disclosure';
+import { handleRoomChannelLogging } from '@/lib/room-logging';
+import { SafeVideoConference } from '@/components/meetings/safe-video-conference';
 
 export default function RoomPage() {
+  useEffect(handleRoomChannelLogging, []);
   const currentUser = useCurrentUser();
   const { id, slug } = useParams<{ id: string; slug: string }>();
   const router = useRouter();
@@ -111,7 +109,7 @@ export default function RoomPage() {
           style={{ height: '75vh', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)' }}
         >
           <RoomExtras meetingId={id} />
-          <VideoConference />
+          <SafeVideoConference />
         </LiveKitRoom>
       )}
       {host && join && (

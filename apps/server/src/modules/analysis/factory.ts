@@ -43,7 +43,7 @@ export function configuredLlm(config: Config, redis: Redis): LlmProvider {
         });
       case 'anthropic':
         return new AnthropicProvider(config.LLM_MODEL, config.ANTHROPIC_API_KEY!);
-      default:
+      case 'fake':
         return new FakeLlmProvider();
     }
   };

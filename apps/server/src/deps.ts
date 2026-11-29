@@ -142,6 +142,7 @@ export function buildProcessing(
       queue: QUEUE_NAMES.analysis,
       provider: options.llm ?? configuredLlm(config, infra.redis),
       maxInputTokens: config.ANALYSIS_MAX_INPUT_TOKENS,
+      minimumWords: config.ANALYSIS_MIN_WORDS,
     }),
     transcriptionStep: transcribeStep({
       db: infra.db.db,

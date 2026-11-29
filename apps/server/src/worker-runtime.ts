@@ -11,6 +11,7 @@ import { type ProcessingWorkers, startProcessingWorkers } from './jobs/processin
 import { DEFAULT_QUEUE_PREFIX, QUEUE_NAMES, type StalledJobSettings } from './jobs/queues';
 import { type BullStepQueue, createStepQueue } from './jobs/step-queue';
 import type { Config } from './lib/config';
+import { activeProviders } from './lib/generation';
 import { createDatabase, type DbClient } from './lib/db';
 import type { Logger } from './lib/logger';
 import { createRedis, type Redis } from './lib/redis';
@@ -130,6 +131,14 @@ export async function startWorkerRuntime(
   });
 
   await redis.connect();
+  const announceProviders = () =>
+    redis
+      .set('meeting-hub:active-providers', JSON.stringify(activeProviders(config)), 'EX', 90)
+      .catch(() => {});
+  if (options.loops !== false) await announceProviders();
+  const providerHeartbeat =
+    options.loops !== false ? setInterval(() => void announceProviders(), 30000) : undefined;
+  providerHeartbeat?.unref();
 
   // A killed worker never ran its `finally`: remove its job directories (dead pid on this host),
   // and any older than the longest step can run.
@@ -193,6 +202,7 @@ export async function startWorkerRuntime(
     workers,
     maintenance,
     close: async (force = false) => {
+      clearInterval(providerHeartbeat);
       await outbox?.stop();
       await workers.close(force);
       await maintenance?.close();

@@ -10,6 +10,7 @@ import {
   lte,
   meetingDocuments,
   people,
+  processingSteps,
   sql,
   transcriptSegments,
   transcriptSpeakers,
@@ -19,6 +20,7 @@ import {
 import { z } from 'zod';
 
 import type { Database, Transaction } from '../../lib/db';
+import { speechAssessment } from '../../lib/generation';
 import { PermanentError } from '../../lib/errors';
 import { ProviderRetryError } from '../../lib/ai-quota';
 import { assertExternalAiEnabled } from '../workspaces';
@@ -172,11 +174,13 @@ export function analyzeStep({
   provider,
   queue,
   maxInputTokens,
+  minimumWords = 20,
 }: {
   db: Database;
   provider: LlmProvider;
   queue: string;
   maxInputTokens: number;
+  minimumWords?: number;
 }): StepDefinition {
   const find = async (run: RunRef) => {
     const [document] = await db
@@ -202,7 +206,6 @@ export function analyzeStep({
     isAlreadyDone: async (run) => (await find(run))?.status === 'completed',
     async execute(ctx) {
       const { workspaceId, meetingId } = ctx.run;
-      if (provider.external !== false) await assertExternalAiEnabled(db, workspaceId);
       const contextBudget = provider.contextBudget ?? CONTEXT_BUDGET;
       const previous = await find(ctx.run);
       const [transcript] = await db
@@ -308,6 +311,40 @@ export function analyzeStep({
         eq(meetingDocuments.id, document.id),
         eq(meetingDocuments.status, 'pending'),
       );
+      const assessment = speechAssessment(sources, minimumWords);
+      const identity = {
+        provider: provider.name ?? (provider.external === false ? 'fake' : 'unknown'),
+        model: provider.model,
+        analysisStatus: assessment.status,
+        llmUsed: false,
+      };
+      const stepScope = and(
+        eq(processingSteps.runId, ctx.run.id),
+        eq(processingSteps.workspaceId, workspaceId),
+        eq(processingSteps.name, 'analyze'),
+      );
+      await db
+        .update(processingSteps)
+        .set({ metadata: sql`${processingSteps.metadata} || ${JSON.stringify(identity)}::jsonb` })
+        .where(stepScope);
+      if (assessment.status !== 'summarized') {
+        const result = {
+          summary: {
+            paragraph:
+              assessment.status === 'no_speech'
+                ? 'No speech detected.'
+                : 'Too little speech to summarize.',
+            bullets: [],
+          },
+          decisions: [],
+          action_items: [],
+        };
+        return {
+          commit: ({ tx }) => publish(tx, document, result, segments, speakers, false),
+          discard: () => Promise.resolve(),
+        };
+      }
+      if (provider.external !== false) await assertExternalAiEnabled(db, workspaceId);
       const glossary = (settings?.glossary ?? []).slice(0, 60);
       const overhead =
         Buffer.byteLength(promptFor('extract', { glossary, segments: [] }) + systemPrompt) + 2000;
@@ -376,6 +413,15 @@ export function analyzeStep({
             throw error;
           }
           let validated = shape.safeParse(usage.result);
+          const actual = {
+            provider: usage.provider ?? identity.provider,
+            model: usage.model ?? provider.model,
+            llmUsed: true,
+          };
+          await db
+            .update(processingSteps)
+            .set({ metadata: sql`${processingSteps.metadata} || ${JSON.stringify(actual)}::jsonb` })
+            .where(stepScope);
           if (!validated.success && attempt === 1 && options.task === 'extract') {
             const repaired = repairExtraction(usage.result);
             if (repaired) {

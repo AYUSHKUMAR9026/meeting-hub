@@ -7640,6 +7640,24 @@ export interface components {
             pending: boolean;
             transcriptPurged: boolean;
             temporaryAudio: boolean;
+            generation: {
+                transcription: {
+                    provider: string;
+                    model: string;
+                };
+                llm: {
+                    provider: string;
+                    model: string;
+                    used: boolean;
+                };
+                wordCount: number | null;
+                segmentCount: number | null;
+                speechDurationMs: number | null;
+                speechSecondsSent: number | null;
+                /** @enum {string} */
+                status: "no_speech" | "insufficient_speech" | "summarized" | "legacy_unknown";
+                testData: boolean;
+            } | null;
             files: {
                 /** Format: uuid */
                 id: string;
@@ -8535,6 +8553,24 @@ export interface components {
             pending: boolean;
             transcriptPurged: boolean;
             temporaryAudio: boolean;
+            generation: {
+                transcription: {
+                    provider: string;
+                    model: string;
+                };
+                llm: {
+                    provider: string;
+                    model: string;
+                    used: boolean;
+                };
+                wordCount: number | null;
+                segmentCount: number | null;
+                speechDurationMs: number | null;
+                speechSecondsSent: number | null;
+                /** @enum {string} */
+                status: "no_speech" | "insufficient_speech" | "summarized" | "legacy_unknown";
+                testData: boolean;
+            } | null;
             files: {
                 /** Format: uuid */
                 id: string;

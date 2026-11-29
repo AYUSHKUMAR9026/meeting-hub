@@ -36,6 +36,8 @@ export interface TestApp {
 export function testEnv(env: Record<string, string> = {}): Record<string, string> {
   return {
     NODE_ENV: 'test',
+    // Extraction fixtures are deliberately short. Guard regressions explicitly test 20.
+    ANALYSIS_MIN_WORDS: '1',
     WEB_ORIGIN,
     BETTER_AUTH_URL: WEB_ORIGIN,
     BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-123',

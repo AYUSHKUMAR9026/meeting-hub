@@ -13,6 +13,8 @@ import { createLogger } from '../src/lib/logger';
 
 const config = loadConfig({
   NODE_ENV: 'development', // include dev-only routes in the document
+  TRANSCRIPTION_PROVIDER: 'fake', // schema generation never makes provider requests
+  LLM_PROVIDER: 'fake',
   LOG_LEVEL: 'silent',
   WEB_ORIGIN: 'http://localhost:3000',
   DATABASE_URL: 'postgres://placeholder@localhost:5432/placeholder',
