@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 
 import { FormError, FormField } from '@/components/app/form-field';
@@ -11,7 +11,6 @@ import { authClient, safeReturnTo } from '@/lib/auth-client';
 import { formValue } from '@/lib/form';
 
 export function SignInForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const returnTo = safeReturnTo(params.get('returnTo'));
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +31,10 @@ export function SignInForm() {
     const { error: signInError } = await authClient.signIn.email({
       email: formValue(form, 'email'),
       password: formValue(form, 'password'),
-      callbackURL: `/verify-email?verified=1&returnTo=${encodeURIComponent(returnTo)}`,
+      callbackURL: returnTo,
     });
     if (!signInError) {
-      // Refresh so server components re-render with the new session cookie.
-      router.push(returnTo);
-      router.refresh();
+      // Better Auth follows callbackURL with a full navigation, loading the new session.
       return;
     }
     setPending(false);

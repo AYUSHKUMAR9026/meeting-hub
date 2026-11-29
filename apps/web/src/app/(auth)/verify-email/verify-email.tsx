@@ -63,7 +63,10 @@ export function VerifyEmail() {
           {sent ? 'Sent — check your inbox' : 'Resend verification email'}
         </Button>
       </form>
-      <Link href="/sign-in" className="text-sm underline-offset-4 hover:underline">
+      <Link
+        href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
+        className="text-sm underline-offset-4 hover:underline"
+      >
         Back to sign in
       </Link>
     </div>

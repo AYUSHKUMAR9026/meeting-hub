@@ -315,6 +315,19 @@ export class WorkspaceRepository {
     return row;
   }
 
+  async findInvitationForRecipient(invitationId: string, email: string) {
+    const [row] = await this.db
+      .select()
+      .from(invitation)
+      .where(
+        and(
+          eq(invitation.id, invitationId),
+          sql`lower(${invitation.email}) = ${email.toLowerCase()}`,
+        ),
+      );
+    return row;
+  }
+
   async slugExists(slug: string): Promise<boolean> {
     const [row] = await this.db
       .select({ id: organization.id })
