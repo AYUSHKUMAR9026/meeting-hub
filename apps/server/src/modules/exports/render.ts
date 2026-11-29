@@ -6,7 +6,7 @@ import { toMarkdown } from 'mdast-util-to-markdown';
 import type { TranscriptCue } from '../transcription';
 
 export type ExportFormat = 'md' | 'docx' | 'pdf' | 'txt' | 'srt';
-export type ExportBlock = { text: string; level?: 1 | 2 };
+export type ExportBlock = { text: string; level?: 1 | 2; color?: string; footer?: boolean };
 export const exportTypes: Record<ExportFormat, string> = {
   md: 'text/markdown; charset=utf-8',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -61,7 +61,9 @@ interface PdfMake {
   setUrlAccessPolicy(allow: () => boolean): void;
   setLocalAccessPolicy(allow: (path: string) => boolean): void;
   createPdf(definition: {
-    content: { text: string; style?: string }[];
+    content: { text: string; style?: string; color?: string }[];
+    footer?: { text: string; color?: string; fontSize: number; margin: number[] }[];
+    pageMargins?: number[];
     styles: Record<string, { fontSize: number; bold: boolean }>;
   }): {
     getBuffer(): Promise<Buffer>;
@@ -81,10 +83,22 @@ function renderPdf(blocks: ExportBlock[]) {
   }
   return pdfMake
     .createPdf({
-      content: blocks.map(({ text, level }) => ({
-        text,
-        ...(level ? { style: 'heading' + level } : {}),
-      })),
+      content: blocks
+        .filter((block) => !block.footer)
+        .map(({ text, level, color }) => ({
+          text,
+          ...(color ? { color } : {}),
+          ...(level ? { style: 'heading' + level } : {}),
+        })),
+      pageMargins: [40, 40, 40, 85],
+      footer: blocks
+        .filter((block) => block.footer)
+        .map(({ text, color }) => ({
+          text,
+          ...(color ? { color } : {}),
+          fontSize: 8,
+          margin: [40, 3, 40, 0],
+        })),
       styles: { heading1: { fontSize: 19, bold: true }, heading2: { fontSize: 14, bold: true } },
     })
     .getBuffer();

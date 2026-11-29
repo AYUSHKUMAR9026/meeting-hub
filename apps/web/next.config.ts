@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
+        /^\/(?:accept-invitation|sign-in|sign-up|verify-email|v1\/invitations)(?:\/|\?|$)/,
+        /^\/api\/auth\/verify-email(?:\?|$)/,
         /^\/share(?:\/|$)/,
         /^\/v1\/public\/shares(?:\/|$)/,
         /^\/v1\/workspaces\/[^/]+\/(?:decisions|action-items)(?:\?|$)/,

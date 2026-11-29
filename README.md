@@ -26,13 +26,14 @@ See [ADR 0011](docs/adr/0011-pdf-and-flow.md) for the authoritative storage and 
 
    ```bash
    pnpm install
-   pnpm dev:full
+   pnpm dev:full --fake
    ```
 
    The launcher creates `.env.local` from [`.env.local.example`](.env.local.example) if needed.
    It starts Postgres, Redis, Garage, Mailpit, LiveKit and Egress, applies migrations, seeds a demo
    project, and starts web/API/worker. All product flags are enabled without manual flag editing.
    Local fake AI needs no keys and makes no external AI requests. LiveKit runs real browser rooms.
+   For real AI, configure the keys in `.env.local` and use `pnpm dev:full` without `--fake`.
    Allow about a minute for the initial container health checks.
 
 2. Open <http://localhost:3000/sign-in>. Demo accounts are `owner@meeting-hub.local`,
@@ -246,7 +247,9 @@ transcript stays available until the new one is ready.
 Enable `analysis.enabled=true` alongside `transcription.enabled=true` in `FEATURE_FLAGS_OVERRIDE`.
 The worker generates a summary, decisions and action items with transcript citations. The Summary
 view includes version history, retained edits, and citation links that seek the meeting audio.
-Use the default `LLM_PROVIDER=fake` for local fixtures. Set `LLM_PROVIDER=anthropic` and
+When provider names are unset, keys select Groq transcription and Gemini analysis (Groq analysis
+is used if only a Groq key exists). Missing keys never select fake implicitly outside tests.
+Explicitly set `LLM_PROVIDER=fake` for local fixtures. Set `LLM_PROVIDER=anthropic` and
 `ANTHROPIC_API_KEY` for real analysis. `LLM_MODEL` selects the model, and `ANALYSIS_MAX_INPUT_TOKENS`
 limits the aggregate input budget, including retry and reduction requests. [ADR 0006](docs/adr/0006-cited-meeting-documents.md)
 
@@ -332,10 +335,41 @@ observation dates are not fabricated. See [ADR 0010](docs/adr/0010-workspace-pro
 purge rules, query limits and the free MIT Recharts library choice.
 
 LiveKit sends signed webhooks to `http://host.docker.internal:4000/v1/rooms/webhook`.
-Compose maps that hostname through `extra_hosts: host-gateway`; the host API listens on
+API and worker each print provider/model names once at startup. **Settings → System readiness**
+shows the API selection and the worker's expiring provider heartbeat; no keys are exposed.
+
+`ANALYSIS_MIN_WORDS` defaults to 20. Smaller transcripts produce a saved PDF explaining
+“No speech detected” or “Too little speech to summarize” without calling the LLM. Empty
+extractions say “No decisions or action items were identified.” Newly generated PDF footers
+and the meeting page show actual providers/models, word count and detected speech duration.
+Fake results carry a red **TEST DATA (fake provider)** label. Counts, successful-request
+speech seconds and audio-level metadata remain in processing-step metadata after PDF-only
+retention removes audio/transcript content. Older purged meetings show unavailable values;
+their historical counts cannot be reconstructed. Retry PDF generation to stamp an older PDF
+with the metadata still available. No transcript, summary or audio content enters these diagnostics.
+
+Docker Desktop resolves that hostname itself; the host API listens on
 `0.0.0.0:4000`. Container loopback cannot reach the host API. Redis uses `127.0.0.1`
 from host processes. Accepted webhooks log only signature verification, never the body.
 
-If Docker Desktop refuses the default gateway connection, set `LIVEKIT_HOST_GATEWAY`
-to the host LAN IPv4 address in `.env.local` and recreate LiveKit. The hostname stays
-`host.docker.internal`; never put container loopback in the webhook URL.
+On Docker Desktop, leave `LIVEKIT_HOST_GATEWAY` unset. A forced `extra_hosts` entry
+shadows Desktop DNS and a LAN IP can become stale after a network change. After removing
+an old override, run `docker compose -f infra/docker-compose.yml --profile rooms up -d
+--no-deps --wait livekit-server` to recreate LiveKit. No storage volumes need resetting.
+
+On native Linux Docker Engine, set `LIVEKIT_HOST_GATEWAY=host-gateway` in `.env.local`
+for `pnpm dev:full`, or explicitly include `-f infra/docker-compose.host-gateway.yml`
+after the base Compose file when starting rooms. The webhook hostname stays unchanged.
+
+With the API running, use `pnpm check:rooms` before real AI testing. It sends an unsigned
+request **from the LiveKit container** and expects the webhook signature validator to
+reject it with 401. Host `/ready` and container health alone cannot detect broken callbacks.
+Per-track recording starts on signed microphone `track_published` events; if these never
+arrive, no Egress job, audio upload, transcription, analysis or PDF can be created.
+
+The optional two-browser room smoke test can use the running Groq/Gemini stack with
+`E2E_ROOMS=1 E2E_REUSE_FULL=1 E2E_LIVE_AI=1 E2E_AUDIO_FILE=<absolute-speech.wav>` and
+`pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts`. Set these environment
+variables using your shell's syntax. This sends the fixture audio to the configured AI
+providers. The test checks recording becomes active before ending the room and downloads
+the generated PDF. Without `E2E_LIVE_AI`, the managed test stack uses fake AI providers.

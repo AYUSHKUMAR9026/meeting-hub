@@ -47,3 +47,65 @@ For a manual check:
 Automated real-media verification has used Chromium fake devices. Physical microphones/cameras, LAN devices, TURN and production networking remain untested. Off-session recording failures are displayed; Phase 8 does not provide an automatic recording restart or a re-recording workflow.
 
 [LiveKit ports](https://docs.livekit.io/transport/self-hosting/ports-firewall/) · [Self-hosted Egress](https://docs.livekit.io/transport/self-hosting/egress/)
+
+## Phase 2 recording failure (2026-11-29)
+
+The failed real-AI meeting `01a22775-8796-7cee-ad89-45fd1dd98f33` ran from
+13:19:03 to 13:23:47 UTC. Infrastructure logs were inspected and saved locally under
+`.turbo/recording-diagnosis/` before changing services. LiveKit, Egress, Redis, Garage,
+Postgres and Mailpit all reported healthy; `garage-init` had exited successfully.
+The API and worker were host Node processes, with Postgres connections from both and
+the API listening on `0.0.0.0:4000`. No backend or processing-worker Docker containers
+are expected in this development stack.
+
+LiveKit accepted both participants and published their microphone tracks, but webhook
+delivery to `host.docker.internal:4000` failed with connection refused at
+`192.168.31.162:4000`; queued events were subsequently dropped for age. `.env.local`
+pinned `LIVEKIT_HOST_GATEWAY` to that LAN address and Compose installed it in `/etc/hosts`.
+Desktop DNS independently resolved the same hostname to `192.168.65.254`, through which
+the API returned HTTP 200 with Postgres, Redis, S3 and LiveKit up. This address is an
+observed value, not a new address to hard-code.
+
+| Stage                                      | Evidence for the failed meeting                                       |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| Room start and two microphone publications | Present in LiveKit logs                                               |
+| Signed webhook receipt                     | Zero database receipts; connection refused in LiveKit logs            |
+| Egress startup and recording               | Zero export rows and no matching Egress requests                      |
+| Finalization and Garage upload             | Never reached; there was no recording to finalize                     |
+| Transcription, analysis and PDF            | Zero processing runs; meeting remained `awaiting_upload`              |
+| Host end and frontend channel warning      | Room deletion at 13:23:47 UTC, followed by publisher channel closures |
+
+The channel warning occurs during shutdown and does not explain the earlier missing
+recording. Groq and Gemini were never invoked for this meeting. No captured audio exists
+to recover; manual upload remains appropriate for this already-ended meeting.
+
+The base Compose configuration now preserves Docker Desktop DNS. Native Linux opts into
+`docker-compose.host-gateway.yml`, including the Ubuntu room workflow; `dev:full` includes
+that override when `LIVEKIT_HOST_GATEWAY` is explicitly configured. The stale local value
+was removed and only LiveKit was recreated. `pnpm check:rooms` verifies that an unsigned
+request from the LiveKit container reaches the API and is rejected with HTTP 401.
+
+The new two-browser test also exposed a completion race in the current per-track path:
+the host finishes while Egress is active, then completion webhooks mark all exports done.
+Previously neither those webhooks nor the pending-export sweep started processing once
+all exports were done. Completion webhooks now attempt the transactionally deduplicated
+`recording.uploaded` transition; maintenance also retries ended meetings with uploaded
+participant tracks even when no pending exports remain. The live status now reports
+active participant recording correctly. Integration regressions cover late completion,
+duplicate delivery and maintenance recovery.
+
+With `transcription.per_track_speakers` enabled, acknowledged joins defer recording to
+signed microphone-publication events. Each participant track is finalized into Garage,
+then the last completion emits one `recording.uploaded` event. The outbox creates the
+processing run, `prepare_media` validates media, Groq transcribes the tracks, Gemini
+analyzes the attributed transcript, and the result service renders and stores the PDF.
+This supersedes the Phase 8 mixed-only processing description above. PDF-only workspaces
+purge temporary recordings, exports and transcripts after their durable results are saved.
+
+The final real-AI browser smoke meeting was `01a22788-cf58-7619-a4d4-d6a4a572190a`:
+two isolated Chromium accounts published prerecorded speech, both participant Egress jobs
+ran, 26 webhook receipts were stored, and `prepare_media`, `transcribe` and `analyze`
+each succeeded on their first attempt using the running Groq/Gemini configuration.
+The meeting and PDF reached `ready`; the browser downloaded and parsed the 23,322-byte
+decision PDF. This validates automatic capture through real AI and PDF delivery with a
+speech fixture, not physical microphone quality. The original failed meeting was preserved.

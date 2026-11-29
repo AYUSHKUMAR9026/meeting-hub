@@ -14,8 +14,8 @@ services:
     command: ['--config', '/etc/livekit.yaml']
     volumes:
       - ./livekit/server.yaml:/etc/livekit.yaml:ro
-    extra_hosts:
-      - 'host.docker.internal:${LIVEKIT_HOST_GATEWAY:-host-gateway}'
+    # Docker Desktop supplies host.docker.internal through DNS. Do not shadow it
+    # with a LAN IP or host-gateway; use docker-compose.host-gateway.yml on native Linux.
     ports:
       - '127.0.0.1:7880:7880'
       - '7881:7881'

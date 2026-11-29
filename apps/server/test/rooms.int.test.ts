@@ -14,6 +14,9 @@ import {
   processingRuns,
   roomSessions,
   roomWebhookReceipts,
+  roomExports,
+  domainEvents,
+  sql,
   featureFlags,
 } from '@meeting-hub/db';
 import {
@@ -28,6 +31,7 @@ import {
 } from './support/harness';
 import { startWorkerRuntime, type WorkerRuntime } from '../src/worker-runtime';
 import { NotFoundError } from '../src/lib/errors';
+import { FakeRoomProvider, RoomService } from '../src/modules/rooms';
 
 let t: TestApp;
 let worker: WorkerRuntime;
@@ -43,6 +47,80 @@ it('copies Egress staging objects to extension-free recording keys', async () =>
   await t.deps.storage.deleteObjects([key, key + '.ogg']);
 });
 const prefix = 'rooms-test-' + randomUUID();
+it.each(['webhook', 'sweep'])(
+  'starts processing once after late participant export completion (%s)',
+  async (completion) => {
+    const provider = new FakeRoomProvider();
+    let perTrackEnabled = true;
+    const rooms = new RoomService(
+      t.deps.db.db,
+      testConfig({ ROOM_PROVIDER: 'fake' }),
+      t.deps.storage,
+      t.deps.audit,
+      () => Promise.resolve(),
+      provider,
+      () => Promise.resolve(perTrackEnabled),
+    );
+    const [m] = await t.deps.db.db
+      .insert(meetings)
+      .values({
+        workspaceId,
+        title: 'Late track completion',
+        occurredAt: new Date(),
+        createdBy: owner.userId,
+      })
+      .returning();
+    const actor = { workspaceId, userId: owner.userId, role: 'owner' as const };
+    await rooms.start(actor, m!.id, true);
+    await rooms.join(actor, m!.id, true);
+    const [item] = await t.deps.db.db
+      .select()
+      .from(roomExports)
+      .where(eq(roomExports.meetingId, m!.id));
+    expect(item!.attendanceId).not.toBeNull();
+    expect((await rooms.view(actor, m!.id)).recordingStatus).toBe('active');
+    const state = vi.spyOn(provider, 'recordingState').mockResolvedValue('active');
+    await rooms.end(actor, m!.id);
+    expect((await rooms.view(actor, m!.id)).status).toBe('ended');
+    const uploadedEvents = () =>
+      t.deps.db.db
+        .select()
+        .from(domainEvents)
+        .where(
+          and(
+            eq(domainEvents.type, 'recording.uploaded'),
+            sql`${domainEvents.payload}->>'meetingId' = ${m!.id}`,
+          ),
+        );
+    expect(await uploadedEvents()).toHaveLength(0);
+    state.mockResolvedValue('done');
+    const webhook = vi.spyOn(provider, 'handleWebhook').mockResolvedValue(
+      new WebhookEvent({
+        id: randomUUID(),
+        event: 'egress_ended',
+        createdAt: BigInt(Math.floor(Date.now() / 1000)),
+        egressInfo: { roomName: item!.sessionId, egressId: item!.egressId! },
+      }),
+    );
+    try {
+      // A temporary flag change delays the enqueue until maintenance. The stored
+      // exports are already done, matching a crash after reconciliation commits.
+      if (completion === 'sweep') perTrackEnabled = false;
+      await rooms.webhook('fixture', 'fixture');
+      if (completion === 'sweep') expect(await uploadedEvents()).toHaveLength(0);
+      perTrackEnabled = true;
+      await rooms.webhook('fixture', 'fixture');
+      await rooms.sweep();
+      expect(await uploadedEvents()).toHaveLength(1);
+      expect((await rooms.view(actor, m!.id)).recordingStatus).toBe('done');
+      await rooms.sweep();
+      expect(await uploadedEvents()).toHaveLength(1);
+    } finally {
+      state.mockRestore();
+      webhook.mockRestore();
+    }
+  },
+);
 it('keeps the ended room visible when Egress fails', async () => {
   const [m] = await t.deps.db.db
     .insert(meetings)

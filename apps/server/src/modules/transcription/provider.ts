@@ -30,10 +30,21 @@ export interface TranscriptSegment {
 
 export type TranscriptionResult =
   | { status: 'pending' }
-  | { status: 'completed'; language: string | null; segments: TranscriptSegment[] };
+  | {
+      status: 'completed';
+      language: string | null;
+      segments: TranscriptSegment[];
+      telemetry?: {
+        speechDurationMs: number;
+        speechSecondsSent: number;
+        peakRms?: number;
+        trackCount?: number;
+      };
+    };
 
 export interface TranscriptionProvider {
   readonly name: 'groq' | 'assemblyai' | 'fake';
+  readonly model?: string;
   transcribe?(
     audio: SpeechAudio,
     options: DirectTranscriptionOptions,

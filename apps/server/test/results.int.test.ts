@@ -243,10 +243,14 @@ describe('PDF result and retention', () => {
           expect.objectContaining({
             name: 'Transcription',
             state: 'misconfigured',
-            reason: 'Allow external AI processing is off.',
           }),
         ]),
       );
+      expect(
+        r
+          .json<{ features: { name: string; reason: string }[] }>()
+          .features.find((feature) => feature.name === 'Transcription')?.reason,
+      ).toContain('Allow external AI processing is off.');
       expect(r.body).not.toContain('readiness-secret');
     } finally {
       await disabled.close();

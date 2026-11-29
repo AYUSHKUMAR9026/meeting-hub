@@ -127,6 +127,7 @@ export const configSchema = z
       .default(8 * MiB),
     SHARE_MAX_DAYS: positiveInt.max(90).default(90),
     LLM_PROVIDER: z.enum(['gemini', 'groq', 'anthropic', 'fake']).default('fake'),
+    ANALYSIS_MIN_WORDS: z.coerce.number().int().min(1).default(20),
     LLM_FALLBACK_PROVIDER: z.enum(['gemini', 'groq']).optional(),
     GROQ_API_KEY: z.string().trim().min(1).optional(),
     GEMINI_API_KEY: z.string().trim().min(1).optional(),
@@ -250,16 +251,40 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Confi
   const cleaned = Object.fromEntries(
     Object.entries(env).filter(([, v]) => v !== undefined && v !== ''),
   );
+  const selectionIssues: string[] = [];
+  if (cleaned.NODE_ENV !== 'test') {
+    if (!cleaned.TRANSCRIPTION_PROVIDER) {
+      if (cleaned.GROQ_API_KEY) cleaned.TRANSCRIPTION_PROVIDER = 'groq';
+      else if (cleaned.ASSEMBLYAI_API_KEY) cleaned.TRANSCRIPTION_PROVIDER = 'assemblyai';
+      else
+        selectionIssues.push(
+          'TRANSCRIPTION_PROVIDER: select a real provider or explicitly set fake for test data',
+        );
+    }
+    if (!cleaned.LLM_PROVIDER) {
+      if (cleaned.GEMINI_API_KEY) cleaned.LLM_PROVIDER = 'gemini';
+      else if (cleaned.GROQ_API_KEY) cleaned.LLM_PROVIDER = 'groq';
+      else if (cleaned.ANTHROPIC_API_KEY) cleaned.LLM_PROVIDER = 'anthropic';
+      else
+        selectionIssues.push(
+          'LLM_PROVIDER: select a real provider or explicitly set fake for test data',
+        );
+    }
+  }
+  if (cleaned.LLM_FALLBACK_PROVIDER === 'fake')
+    selectionIssues.push('LLM_FALLBACK_PROVIDER: fake cannot be an automatic fallback');
   const result = configSchema.safeParse(cleaned);
   if (!result.success) {
-    throw new ConfigError(
-      result.error.issues.map((issue) => {
+    throw new ConfigError([
+      ...selectionIssues,
+      ...result.error.issues.map((issue) => {
         const key = issue.path.join('.') || '(root)';
         const missing = issue.code === 'invalid_type' && cleaned[key] === undefined;
         return `${key}: ${missing ? 'is required' : issue.message}`;
       }),
-    );
+    ]);
   }
+  if (selectionIssues.length) throw new ConfigError(selectionIssues);
   return Object.freeze(result.data);
 }
 

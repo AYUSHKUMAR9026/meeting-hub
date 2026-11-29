@@ -251,11 +251,15 @@ export const workspaceRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
         summary: 'An invitation addressed to me',
         description: '404 unless the signed-in user is the recipient.',
         params: invitationIdParamsSchema,
-        response: { 200: invitationDetailsSchema, ...problems(403, 404, ...SESSION_ERRORS) },
+        response: { 200: invitationDetailsSchema, ...problems(403, 404, 409, ...SESSION_ERRORS) },
       },
     },
     async (req) => {
-      const details = await workspaces.getInvitationForRecipient(req.params.id, callerOf(req));
+      const details = await workspaces.getInvitationForRecipient(
+        currentUserOf(req),
+        req.params.id,
+        callerOf(req),
+      );
       return { ...details, expiresAt: iso(details.expiresAt) };
     },
   );

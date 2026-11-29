@@ -16,6 +16,7 @@ import {
   workspaceSettings,
 } from '@meeting-hub/db';
 import type { Database } from '../../lib/db';
+import { generationInfo } from '../../lib/generation';
 import { NotFoundError } from '../../lib/errors';
 import { withTimeout } from '../../lib/time';
 import type { Logger } from '../../lib/logger';
@@ -50,6 +51,16 @@ export class ResultService {
   async view(actor: WorkspaceActor, meetingId: string) {
     authorize(actor, 'meeting.read');
     const meeting = await this.visible(actor.workspaceId, meetingId);
+    const [revision] = await this.deps.db
+      .select({ runId: meetingDocuments.processingRunId, model: meetingDocuments.model })
+      .from(meetingDocuments)
+      .where(
+        and(
+          eq(meetingDocuments.workspaceId, actor.workspaceId),
+          eq(meetingDocuments.meetingId, meetingId),
+          eq(meetingDocuments.isCurrent, true),
+        ),
+      );
     const files = await this.deps.db
       .select({
         id: documentFiles.id,
@@ -72,6 +83,9 @@ export class ResultService {
       pending: meeting.pdfDirtyAt !== null,
       transcriptPurged: meeting.transcriptPurgedAt !== null,
       temporaryAudio: meeting.resultPolicy === 'temporary',
+      generation: revision
+        ? await generationInfo(this.deps.db, actor.workspaceId, revision.runId, revision.model)
+        : null,
       files: files.map((f) => ({ ...f, generatedAt: f.generatedAt.toISOString() })),
     };
   }
@@ -301,6 +315,12 @@ export class ResultService {
             durationMs: meeting.durationMs,
             participants: participants.rows.map((p) => p.display_name),
             document,
+            generation: await generationInfo(
+              tx,
+              workspaceId,
+              revision.processingRunId,
+              revision.model,
+            ),
             ...(appendix ? { transcript: appendix } : {}),
           });
           if (Buffer.byteLength(JSON.stringify(blocks)) > this.deps.maxBytes)

@@ -4,6 +4,12 @@ import { createServer } from 'node:net';
 
 if (!existsSync('.env.local')) copyFileSync('.env.local.example', '.env.local');
 process.loadEnvFile('.env.local');
+// Synthetic providers require an explicit environment selection or this flag.
+if (process.argv.includes('--fake')) {
+  process.env.TRANSCRIPTION_PROVIDER = 'fake';
+  process.env.LLM_PROVIDER = 'fake';
+  delete process.env.LLM_FALLBACK_PROVIDER;
+}
 const packageManager = process.env.npm_execpath;
 if (!packageManager) throw new Error('Run this script with pnpm dev:full.');
 const scriptPackageManager = /\.[cm]?js$/.test(packageManager);
@@ -72,12 +78,15 @@ if (['localhost', '127.0.0.1'].includes(process.env.SMTP_HOST) && !mailpitRunnin
 }
 process.stdout.write(`Local Mailpit: ${process.env.MAILPIT_URL ?? 'http://localhost:8025'}\n`);
 await run(['infra:up']);
+const roomComposeFiles = ['-f', 'infra/docker-compose.yml'];
+if (process.env.LIVEKIT_HOST_GATEWAY?.trim()) {
+  roomComposeFiles.push('-f', 'infra/docker-compose.host-gateway.yml');
+}
 await run([
   'exec',
   'docker',
   'compose',
-  '-f',
-  'infra/docker-compose.yml',
+  ...roomComposeFiles,
   '--profile',
   'rooms',
   'up',

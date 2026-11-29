@@ -11,11 +11,14 @@ export interface LlmOptions {
   beforeRequest?: () => Promise<void>;
 }
 export interface LlmResult {
+  provider?: string;
+  model?: string;
   result: unknown;
   inputTokens: number;
   outputTokens: number;
 }
 export interface LlmProvider {
+  readonly name?: string;
   readonly model: string;
   readonly external?: boolean;
   readonly contextBudget?: number;
@@ -50,6 +53,7 @@ const envelope = z.object({
 });
 
 export class AnthropicProvider implements LlmProvider {
+  readonly name = 'anthropic';
   readonly external = true;
   constructor(
     readonly model: string,
@@ -118,6 +122,8 @@ export class AnthropicProvider implements LlmProvider {
     }
     return {
       result,
+      provider: this.name,
+      model: this.model,
       inputTokens: parsed.data.usage.input_tokens,
       outputTokens: parsed.data.usage.output_tokens,
     };
@@ -125,6 +131,7 @@ export class AnthropicProvider implements LlmProvider {
 }
 
 export class FakeLlmProvider implements LlmProvider {
+  readonly name = 'fake';
   readonly external = false;
   readonly model = 'fake-meeting-extraction/1';
 

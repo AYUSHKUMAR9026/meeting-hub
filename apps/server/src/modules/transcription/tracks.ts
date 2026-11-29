@@ -264,9 +264,14 @@ export async function transcribeTracks(
       audio: SpeechAudio;
       speaker: AttendanceSpeaker;
     }[] = [];
+    let sourcePeakRms = 0;
     for (const track of tracks) {
       request.signal.throwIfAborted();
       const audio = await download(track.recording, join(dir, track.recording.id));
+      sourcePeakRms = audio.frames.reduce(
+        (peak, frame) => Math.max(peak, frame.rms),
+        sourcePeakRms,
+      );
       if (provider.name === 'fake' || audio.ranges.length)
         prepared.push({
           record: track.recording,
@@ -338,8 +343,10 @@ export async function transcribeTracks(
         );
     if (tracks.length && !fallbackReason) {
       const merged: TrackSegment[] = [];
+      let speechSecondsSent = 0;
       for (const { record, audio, speaker } of prepared) {
         const result = await call(record, audio);
+        speechSecondsSent += result.telemetry?.speechSecondsSent ?? 0;
         const offset = record.startOffsetMs ?? 0;
         for (const segment of result.segments)
           merged.push({
@@ -366,6 +373,19 @@ export async function transcribeTracks(
           status: 'completed',
           language: request.language,
           segments: mergeSegments(segments),
+          ...(provider.name !== 'fake'
+            ? {
+                telemetry: {
+                  speechDurationMs: prepared.reduce(
+                    (n, p) => n + p.audio.ranges.reduce((s, r) => s + r.endMs - r.startMs, 0),
+                    0,
+                  ),
+                  speechSecondsSent,
+                  peakRms: sourcePeakRms,
+                  trackCount: prepared.length,
+                },
+              }
+            : {}),
         },
         speakers: prepared.map((p) => p.speaker),
         fallbackReason: null,

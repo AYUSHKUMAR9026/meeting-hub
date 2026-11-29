@@ -3,6 +3,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { ApiDeps } from '../../deps';
 import { workspaceActorOf } from '../../modules/auth';
 import { problems, WORKSPACE_ERRORS } from './problems';
+import { activeProviders } from '../../lib/generation';
 
 export const readinessRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
   app,
@@ -22,6 +23,14 @@ export const readinessRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
     async (req) => {
       const workspace = await deps.workspaces.get(workspaceActorOf(req));
       const config = deps.config;
+      const selected = activeProviders(config);
+      const rawWorker = await deps.redis.get('meeting-hub:active-providers');
+      let worker: ReturnType<typeof activeProviders> | null = null;
+      try {
+        worker = rawWorker ? (JSON.parse(rawWorker) as ReturnType<typeof activeProviders>) : null;
+      } catch {
+        /* Expired or invalid heartbeat: report unavailable. */
+      }
       const checks = [
         ['Rooms', 'rooms.enabled'],
         ['Transcription', 'transcription.enabled'],
@@ -62,6 +71,16 @@ export const readinessRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
               : name === 'Analysis'
                 ? config.LLM_PROVIDER
                 : null;
+          if (provider && worker) {
+            const apiProvider = name === 'Transcription' ? selected.transcription : selected.llm;
+            const workerProvider = name === 'Transcription' ? worker.transcription : worker.llm;
+            if (
+              apiProvider.provider !== workerProvider.provider ||
+              apiProvider.model !== workerProvider.model
+            )
+              reason =
+                'API and worker provider settings differ. Restart both with the same environment.';
+          }
           if (provider && provider !== 'fake') {
             if (provider === 'groq' && !config.GROQ_API_KEY) reason = 'GROQ_API_KEY is missing.';
             else if (provider === 'gemini' && !config.GEMINI_API_KEY)
@@ -75,10 +94,13 @@ export const readinessRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
             name,
             state: reason ? ('misconfigured' as const) : ('ready' as const),
             reason:
-              reason ||
-              (provider === 'fake'
-                ? 'Fake local provider; no external requests.'
-                : 'Configured and reachable.'),
+              (provider
+                ? `${name === 'Transcription' ? selected.transcription.provider + ' (' + selected.transcription.model + ')' : selected.llm.provider + ' (' + selected.llm.model + ')'}; worker: ${worker ? (name === 'Transcription' ? worker.transcription.provider + ' (' + worker.transcription.model + ')' : worker.llm.provider + ' (' + worker.llm.model + ')') : 'unavailable'}. `
+                : '') +
+              (reason ||
+                (provider === 'fake'
+                  ? 'TEST DATA (fake provider); no external requests.'
+                  : 'Configured and reachable.')),
             fix: reason ? fix : null,
           };
         }),

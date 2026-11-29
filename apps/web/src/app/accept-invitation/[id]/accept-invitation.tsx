@@ -39,10 +39,11 @@ export function AcceptInvitation({ id, email }: { id: string; email: string }) {
         <FormError
           message={
             state.httpStatus === 404
-              ? `This invitation doesn't exist, has expired, or was sent to a different email. You're signed in as ${email}.`
+              ? `This invitation isn't available for ${email}. Sign in or create an account with the email address that received the invitation. If you're already using that address, ask the owner for the latest invitation link.`
               : problemMessage(state.error, 'Could not load the invitation.')
           }
         />
+        <p className="text-sm">Signed in as {email}.</p>
         <Button variant="outline" onClick={() => void switchAccount()}>
           Sign in with a different account
         </Button>
@@ -69,6 +70,7 @@ export function AcceptInvitation({ id, email }: { id: string; email: string }) {
 
   return (
     <div className="grid gap-4">
+      <p className="text-sm">Signed in as {email}.</p>
       <p className="text-sm">
         <strong>{invitation.inviterEmail}</strong> invited you to join{' '}
         <strong>{invitation.workspaceName}</strong> as <strong>{invitation.role}</strong>.

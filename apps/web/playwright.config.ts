@@ -29,6 +29,8 @@ const transcriptionEnv = {
     : {}),
   TRANSCRIPTION_PROVIDER: 'fake',
   LLM_PROVIDER: 'fake',
+  // The fake transcript is a short fixture; real-AI runs reuse the configured stack.
+  ANALYSIS_MIN_WORDS: '1',
   PUBLIC_WEB_URL: process.env.E2E_BASE_URL ?? 'http://localhost:3000',
   FEATURE_FLAGS_OVERRIDE:
     'transcription.enabled=true,analysis.enabled=true,exports.enabled=true,sharing.enabled=true,review.enabled=true,progress.enabled=true' +

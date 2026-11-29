@@ -132,6 +132,7 @@ const uploaded = z.object({ upload_url: z.url({ protocol: /^https$/ }) });
 const submitted = z.object({ id: z.string().min(1).max(255) });
 
 export class AssemblyAIProvider implements TranscriptionProvider {
+  readonly model = 'universal-2';
   readonly name = 'assemblyai' as const;
 
   constructor(
@@ -222,7 +223,19 @@ export class AssemblyAIProvider implements TranscriptionProvider {
       segments.push(...completed.segments);
       language = completed.language ?? language;
     }
-    return { status: 'completed', language, segments: mergeSegments(deduplicateOverlap(segments)) };
+    return {
+      status: 'completed',
+      language,
+      segments: mergeSegments(deduplicateOverlap(segments)),
+      telemetry: {
+        speechDurationMs: audio.ranges.reduce((n, r) => n + r.endMs - r.startMs, 0),
+        speechSecondsSent: planSpeechChunks(audio.ranges).reduce(
+          (n, c) => n + (c.endMs - c.startMs) / 1000,
+          0,
+        ),
+        peakRms: audio.frames.reduce((peak, f) => Math.max(peak, f.rms), 0),
+      },
+    };
   }
 
   async getResult(jobId: string, signal: AbortSignal): Promise<TranscriptionResult> {

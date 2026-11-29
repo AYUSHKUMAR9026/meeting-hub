@@ -1,0 +1,6 @@
+# Opt-in for native Docker Engine on Linux, which does not supply Desktop's host DNS.
+# docker compose -f infra/docker-compose.yml -f infra/docker-compose.host-gateway.yml ...
+services:
+  livekit-server:
+    extra_hosts:
+      - 'host.docker.internal:${LIVEKIT_HOST_GATEWAY:-host-gateway}'

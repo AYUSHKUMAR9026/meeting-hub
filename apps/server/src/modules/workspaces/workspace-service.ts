@@ -1,7 +1,7 @@
 import type { Mailer } from '../../lib/mailer';
 import { randomBytes } from 'node:crypto';
 
-import { BadRequestError, ConflictError, NotFoundError } from '../../lib/errors';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import type { AuditService, RequestOrigin } from '../audit';
 import {
   assertNoViolation,
@@ -416,12 +416,11 @@ Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id
 
   /** Invitation details for its recipient only (anyone else gets 404). */
   async getInvitationForRecipient(
+    user: CurrentUser,
     invitationId: string,
     caller: CallerContext,
   ): Promise<InvitationDetails> {
-    const found = await callAuth(() =>
-      this.deps.auth.api.getInvitation({ query: { id: invitationId }, headers: caller.headers }),
-    );
+    const found = await this.pendingInvitation(user, invitationId, caller);
     await this.assertInvitationsEnabled(found.organizationId);
     const settings = await this.deps.repo.getSettings(found.organizationId);
     const project = await this.deps.repo.get(found.organizationId);
@@ -455,12 +454,7 @@ Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id
   }
 
   async declineInvitation(user: CurrentUser, invitationId: string, caller: CallerContext) {
-    const details = await callAuth(() =>
-      this.deps.auth.api.getInvitation({ query: { id: invitationId }, headers: caller.headers }),
-    ).catch((error: unknown) => {
-      if (error instanceof BadRequestError) throw new NotFoundError('Invitation not found');
-      throw error;
-    });
+    const details = await this.pendingInvitation(user, invitationId, caller);
     await this.assertInvitationsEnabled(details.organizationId);
     await callAuth(() =>
       this.deps.auth.api.rejectInvitation({ body: { invitationId }, headers: caller.headers }),
@@ -481,9 +475,7 @@ Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id
   ): Promise<WorkspaceSummary> {
     const { auth, repo, people, audit } = this.deps;
     // Resolves the workspace (and 404s for anyone but the recipient) before the flag check.
-    const details = await callAuth(() =>
-      auth.api.getInvitation({ query: { id: invitationId }, headers: caller.headers }),
-    );
+    const details = await this.pendingInvitation(user, invitationId, caller);
     await this.assertInvitationsEnabled(details.organizationId);
     const accepted = await callAuth(() =>
       auth.api.acceptInvitation({ body: { invitationId }, headers: caller.headers }),
@@ -504,6 +496,47 @@ Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id
     const workspace = (await repo.listForUser(user.id)).find((w) => w.id === workspaceId);
     if (!workspace) throw notFound();
     return workspace;
+  }
+
+  /**
+   * Only a verified recipient may learn why a link is no longer usable. Better Auth's lookup
+   * collapses every terminal state into an untyped 400 "Invitation not found!".
+   * Keep its session, inviter and membership checks for all valid invitations and writes.
+   */
+  private async pendingInvitation(user: CurrentUser, invitationId: string, caller: CallerContext) {
+    if (!user.emailVerified)
+      throw new ForbiddenError('Verify your email address first', { code: 'EMAIL_NOT_VERIFIED' });
+    const invitation = await this.deps.repo.findInvitationForRecipient(invitationId, user.email);
+    if (!invitation) throw new NotFoundError('Invitation not found');
+    switch (invitation.status) {
+      case 'accepted':
+        throw new ConflictError(
+          'INVITATION_ACCEPTED',
+          'You have already accepted this invitation. Open your workspace from the home page.',
+        );
+      case 'canceled':
+        throw new ConflictError(
+          'INVITATION_REVOKED',
+          'This invitation was revoked. Ask the owner for a new invitation and use the latest email.',
+        );
+      case 'rejected':
+        throw new ConflictError(
+          'INVITATION_DECLINED',
+          'You declined this invitation. Ask the owner for a new invitation.',
+        );
+      case 'pending':
+        break;
+      default:
+        throw new NotFoundError('Invitation not found');
+    }
+    if (invitation.expiresAt <= new Date())
+      throw new ConflictError(
+        'INVITATION_EXPIRED',
+        'This invitation has expired. Ask the owner for a new invitation.',
+      );
+    return callAuth(() =>
+      this.deps.auth.api.getInvitation({ query: { id: invitationId }, headers: caller.headers }),
+    );
   }
 
   /**

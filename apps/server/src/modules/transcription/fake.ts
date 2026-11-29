@@ -11,6 +11,7 @@ const fixtureJob = z.tuple([z.int().min(2), z.string(), z.uuid()]);
 /** Local fixture. Its job IDs carry enough data to resume after a worker restart. */
 export class FakeProvider implements TranscriptionProvider {
   readonly name = 'fake' as const;
+  readonly model = 'fake-transcript/1';
 
   async submit(audio: Readable, options: TranscriptionOptions): Promise<string> {
     addAbortSignal(options.signal, audio);

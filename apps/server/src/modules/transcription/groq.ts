@@ -46,6 +46,9 @@ export function glossaryHint(terms: readonly string[]) {
 
 export class GroqTranscriptionProvider implements TranscriptionProvider {
   readonly name = 'groq' as const;
+  get model() {
+    return this.options.model;
+  }
   constructor(
     private readonly options: {
       key: string;
@@ -161,6 +164,18 @@ export class GroqTranscriptionProvider implements TranscriptionProvider {
       combined.push(...completed.segments);
       language = completed.language ?? language;
     }
-    return { status: 'completed', language, segments: deduplicateOverlap(combined) };
+    return {
+      status: 'completed',
+      language,
+      segments: deduplicateOverlap(combined),
+      telemetry: {
+        speechDurationMs: audio.ranges.reduce((n, r) => n + r.endMs - r.startMs, 0),
+        speechSecondsSent: planSpeechChunks(
+          audio.ranges,
+          Math.min(300000, this.options.hourSeconds * 1000, this.options.daySeconds * 1000),
+        ).reduce((n, c) => n + (c.endMs - c.startMs) / 1000, 0),
+        peakRms: audio.frames.reduce((peak, f) => Math.max(peak, f.rms), 0),
+      },
+    };
   }
 }

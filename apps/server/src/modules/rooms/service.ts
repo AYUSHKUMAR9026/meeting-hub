@@ -111,13 +111,15 @@ export class RoomService {
         ? failed
           ? 'failed'
           : (mix?.state ??
-            (exports.length && exports.every((e) => e.state === 'done')
-              ? 'done'
-              : meeting.pdfState === 'ready'
+            (exports.some((e) => e.state === 'active')
+              ? 'active'
+              : exports.length && exports.every((e) => e.state === 'done')
                 ? 'done'
-                : meeting.roomStatus === 'ended' && !exports.length
-                  ? 'failed'
-                  : 'pending'))
+                : meeting.pdfState === 'ready'
+                  ? 'done'
+                  : meeting.roomStatus === 'ended' && !exports.length
+                    ? 'failed'
+                    : 'pending'))
         : ('off' as const),
     };
   }
@@ -582,7 +584,13 @@ export class RoomService {
               eq(roomExports.egressId, event.egressInfo.egressId),
             ),
           );
-        if (item) await this.reconcile(item, s);
+        if (item) {
+          await this.reconcile(item, s);
+          // Egress normally completes after finish() returns. Once the final
+          // webhook marks every track done, the pending-export sweep has nothing
+          // left to scan, so start processing here as well.
+          await this.startTrackProcessing(s);
+        }
       }
     }
     await this.db
@@ -635,6 +643,23 @@ export class RoomService {
       await this.reconcile(item, s);
       await this.startTrackProcessing(s);
     }
+    // Recover a crash between committing the last completed export and emitting
+    // recording.uploaded. Completed exports no longer appear in `pending`.
+    const readyTracks = await this.db
+      .select({ s: roomSessions })
+      .from(roomSessions)
+      .innerJoin(meetings, eq(meetings.id, roomSessions.meetingId))
+      .where(
+        and(
+          isNotNull(roomSessions.endedAt),
+          eq(meetings.status, 'awaiting_upload'),
+          isNull(meetings.deletedAt),
+          sql`EXISTS (SELECT 1 FROM recordings r WHERE r.meeting_id = ${meetings.id}
+            AND r.workspace_id = ${meetings.workspaceId} AND r.kind = 'participant_track'
+            AND r.status = 'uploaded' AND r.purged_at IS NULL)`,
+        ),
+      );
+    for (const { s } of readyTracks) await this.startTrackProcessing(s);
   }
 
   private async startTrackProcessing(s: Session) {

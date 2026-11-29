@@ -1158,6 +1158,15 @@ export interface paths {
                     };
                 };
                 /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -7631,6 +7640,24 @@ export interface components {
             pending: boolean;
             transcriptPurged: boolean;
             temporaryAudio: boolean;
+            generation: {
+                transcription: {
+                    provider: string;
+                    model: string;
+                };
+                llm: {
+                    provider: string;
+                    model: string;
+                    used: boolean | null;
+                };
+                wordCount: number | null;
+                segmentCount: number | null;
+                speechDurationMs: number | null;
+                speechSecondsSent: number | null;
+                /** @enum {string} */
+                status: "no_speech" | "insufficient_speech" | "summarized" | "legacy_unknown";
+                testData: boolean;
+            } | null;
             files: {
                 /** Format: uuid */
                 id: string;
@@ -8526,6 +8553,24 @@ export interface components {
             pending: boolean;
             transcriptPurged: boolean;
             temporaryAudio: boolean;
+            generation: {
+                transcription: {
+                    provider: string;
+                    model: string;
+                };
+                llm: {
+                    provider: string;
+                    model: string;
+                    used: boolean | null;
+                };
+                wordCount: number | null;
+                segmentCount: number | null;
+                speechDurationMs: number | null;
+                speechSecondsSent: number | null;
+                /** @enum {string} */
+                status: "no_speech" | "insufficient_speech" | "summarized" | "legacy_unknown";
+                testData: boolean;
+            } | null;
             files: {
                 /** Format: uuid */
                 id: string;
