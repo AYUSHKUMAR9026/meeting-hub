@@ -332,10 +332,28 @@ observation dates are not fabricated. See [ADR 0010](docs/adr/0010-workspace-pro
 purge rules, query limits and the free MIT Recharts library choice.
 
 LiveKit sends signed webhooks to `http://host.docker.internal:4000/v1/rooms/webhook`.
-Compose maps that hostname through `extra_hosts: host-gateway`; the host API listens on
+Docker Desktop resolves that hostname itself; the host API listens on
 `0.0.0.0:4000`. Container loopback cannot reach the host API. Redis uses `127.0.0.1`
 from host processes. Accepted webhooks log only signature verification, never the body.
 
-If Docker Desktop refuses the default gateway connection, set `LIVEKIT_HOST_GATEWAY`
-to the host LAN IPv4 address in `.env.local` and recreate LiveKit. The hostname stays
-`host.docker.internal`; never put container loopback in the webhook URL.
+On Docker Desktop, leave `LIVEKIT_HOST_GATEWAY` unset. A forced `extra_hosts` entry
+shadows Desktop DNS and a LAN IP can become stale after a network change. After removing
+an old override, run `docker compose -f infra/docker-compose.yml --profile rooms up -d
+--no-deps --wait livekit-server` to recreate LiveKit. No storage volumes need resetting.
+
+On native Linux Docker Engine, set `LIVEKIT_HOST_GATEWAY=host-gateway` in `.env.local`
+for `pnpm dev:full`, or explicitly include `-f infra/docker-compose.host-gateway.yml`
+after the base Compose file when starting rooms. The webhook hostname stays unchanged.
+
+With the API running, use `pnpm check:rooms` before real AI testing. It sends an unsigned
+request **from the LiveKit container** and expects the webhook signature validator to
+reject it with 401. Host `/ready` and container health alone cannot detect broken callbacks.
+Per-track recording starts on signed microphone `track_published` events; if these never
+arrive, no Egress job, audio upload, transcription, analysis or PDF can be created.
+
+The optional two-browser room smoke test can use the running Groq/Gemini stack with
+`E2E_ROOMS=1 E2E_REUSE_FULL=1 E2E_LIVE_AI=1 E2E_AUDIO_FILE=<absolute-speech.wav>` and
+`pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts`. Set these environment
+variables using your shell's syntax. This sends the fixture audio to the configured AI
+providers. The test checks recording becomes active before ending the room and downloads
+the generated PDF. Without `E2E_LIVE_AI`, the managed test stack uses fake AI providers.

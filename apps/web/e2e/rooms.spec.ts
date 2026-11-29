@@ -1,10 +1,25 @@
 import { pdfText } from './pdf';
 import { test, expect, type Page } from '@playwright/test';
 import { linkFromEmail } from './mailpit';
+import { existsSync } from 'node:fs';
+
+const liveAi = process.env.E2E_LIVE_AI === '1';
+const audioFile = process.env.E2E_AUDIO_FILE;
+if (liveAi && (process.env.E2E_REUSE_FULL !== '1' || !audioFile || !existsSync(audioFile))) {
+  throw new Error(
+    'Real AI room testing requires E2E_REUSE_FULL=1 and E2E_AUDIO_FILE=<speech.wav>.',
+  );
+}
 
 test.use({
   permissions: ['camera', 'microphone'],
-  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  launchOptions: {
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      ...(liveAi ? [`--use-file-for-fake-audio-capture=${audioFile}`] : []),
+    ],
+  },
 });
 test.skip(process.env.E2E_ROOMS !== '1', 'Optional self-hosted LiveKit test');
 async function register(page: Page, name: string, email: string) {
@@ -21,12 +36,13 @@ async function register(page: Page, name: string, email: string) {
 test('member invitation and two-browser live meeting save a dated PDF without audio', async ({
   browser,
 }) => {
-  test.setTimeout(300000);
+  test.setTimeout(liveAi ? 900000 : 300000);
   const stamp = Date.now().toString(36);
   const hostContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
   const guestContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
   const host = await hostContext.newPage();
   const guest = await guestContext.newPage();
+  let meetingId: string | undefined;
   try {
     const email = `room-guest-${stamp}@e2e.test`;
     await register(host, 'Room Host', `room-host-${stamp}@e2e.test`);
@@ -37,6 +53,13 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     });
     expect(created.ok()).toBeTruthy();
     const workspace = (await created.json()) as { id: string; slug: string };
+    if (liveAi) {
+      const consent = await host.request.patch(`/v1/workspaces/${workspace.id}`, {
+        headers,
+        data: { settings: { externalAiEnabled: true } },
+      });
+      expect(consent.ok()).toBeTruthy();
+    }
     await host.goto(`/w/${workspace.slug}/meetings/new`);
     await host.getByRole('button', { name: 'Schedule a meeting', exact: true }).click();
     await host.getByLabel('Title', { exact: true }).fill('Live room ' + stamp);
@@ -46,6 +69,10 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     await host.getByRole('button', { name: 'Schedule meeting', exact: true }).click();
     await expect(host).toHaveURL(/\/m\/[0-9a-f-]{36}$/);
     const path = new URL(host.url()).pathname;
+    meetingId = path.split('/').at(-1)!;
+    process.stdout.write(
+      `Recording smoke meeting: ${meetingId} (${liveAi ? 'configured AI' : 'fake AI'})\n`,
+    );
     const invitation = await linkFromEmail(email, 'invited you');
     await register(guest, 'Room Guest', email);
     await guest.goto(invitation);
@@ -61,15 +88,29 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     }
     await expect(host.locator('.lk-participant-tile')).toHaveCount(2);
     await expect(host.locator('.lk-participant-tile[data-lk-audio-muted="false"]')).toHaveCount(2);
+    // Published microphones alone do not prove recording started: lost webhooks
+    // previously left this meeting with no Egress exports at all.
+    await expect
+      .poll(
+        async () => {
+          const response = await host.request.get(`/v1/meetings/${meetingId}/room`);
+          expect(response.ok()).toBeTruthy();
+          return ((await response.json()) as { recordingStatus: string }).recordingStatus;
+        },
+        { timeout: 60000 },
+      )
+      .toBe('active');
     await expect
       .poll(
         () =>
           host
             .locator('audio')
-            .evaluateAll((elements) =>
-              elements.some((el) => el instanceof HTMLMediaElement && el.currentTime > 5),
+            .evaluateAll(
+              (elements, seconds) =>
+                elements.some((el) => el instanceof HTMLMediaElement && el.currentTime > seconds),
+              liveAi ? 30 : 5,
             ),
-        { timeout: 30000 },
+        { timeout: 60000 },
       )
       .toBe(true);
     await host.getByRole('button', { name: 'End for everyone' }).click();
@@ -80,7 +121,9 @@ test('member invitation and two-browser live meeting save a dated PDF without au
       if (/\/v1\/meetings\/[^/]+\/(media|recording)(?:\?|$)/.test(request.url()))
         mediaRequests.push(request.url());
     });
-    await expect(host.getByTestId('meeting-status')).toHaveText('Ready', { timeout: 180000 });
+    await expect(host.getByTestId('meeting-status')).toHaveText('Ready', {
+      timeout: liveAi ? 600000 : 180000,
+    });
     await expect(host.getByTestId('decision-pdf')).toBeVisible();
     const response = await host.request.get(
       new URL(
@@ -89,7 +132,13 @@ test('member invitation and two-browser live meeting save a dated PDF without au
       ).toString(),
     );
     expect(response.ok()).toBeTruthy();
-    expect(await pdfText(await response.body())).toContain('Review the agenda');
+    const text = await pdfText(await response.body());
+    if (liveAi) {
+      expect(text).toMatch(/decision|action/i);
+      expect(text.length).toBeGreaterThan(100);
+    } else {
+      expect(text).toContain('Review the agenda');
+    }
     await expect(host.getByTestId('meeting-audio')).toHaveCount(0);
     expect(mediaRequests).toEqual([]);
     await host.goto(`/w/${workspace.slug}/meetings`);
@@ -98,6 +147,12 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     ).toBeVisible();
     await expect(host.getByRole('link', { name: 'View PDF', exact: true })).toBeVisible();
   } finally {
+    if (meetingId)
+      await host.request
+        .post(`/v1/meetings/${meetingId}/room/end`, {
+          headers: { origin: 'http://localhost:3000' },
+        })
+        .catch(() => {});
     await hostContext.close().catch(() => {});
     await guestContext.close().catch(() => {});
   }

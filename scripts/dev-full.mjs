@@ -72,12 +72,15 @@ if (['localhost', '127.0.0.1'].includes(process.env.SMTP_HOST) && !mailpitRunnin
 }
 process.stdout.write(`Local Mailpit: ${process.env.MAILPIT_URL ?? 'http://localhost:8025'}\n`);
 await run(['infra:up']);
+const roomComposeFiles = ['-f', 'infra/docker-compose.yml'];
+if (process.env.LIVEKIT_HOST_GATEWAY?.trim()) {
+  roomComposeFiles.push('-f', 'infra/docker-compose.host-gateway.yml');
+}
 await run([
   'exec',
   'docker',
   'compose',
-  '-f',
-  'infra/docker-compose.yml',
+  ...roomComposeFiles,
   '--profile',
   'rooms',
   'up',

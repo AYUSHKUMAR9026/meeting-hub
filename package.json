@@ -9,6 +9,7 @@
   },
   "scripts": {
     "check:live": "pnpm --filter @meeting-hub/server check:live",
+    "check:rooms": "node scripts/check-rooms.mjs",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",

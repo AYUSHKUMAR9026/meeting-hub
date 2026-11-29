@@ -108,10 +108,13 @@ and joining a recorded room. There are no new paid services or dependencies. Hos
 any deviations are recorded separately in the implementation report.
 
 LiveKit sends signed webhooks to `http://host.docker.internal:4000/v1/rooms/webhook`.
-Compose maps that hostname through `extra_hosts: host-gateway`; the host API listens on
+Docker Desktop supplies that hostname through DNS; the host API listens on
 `0.0.0.0:4000`. Container loopback cannot reach the host API. Redis uses `127.0.0.1`
 from host processes. Accepted webhooks log only signature verification, never the body.
 
-If Docker Desktop refuses the default gateway connection, set `LIVEKIT_HOST_GATEWAY`
-to the host LAN IPv4 address in `.env.local` and recreate LiveKit. The hostname stays
-`host.docker.internal`; never put container loopback in the webhook URL.
+Do not override Desktop DNS with `extra_hosts` or a fixed LAN IP. Native Linux Docker
+Engine can opt into `infra/docker-compose.host-gateway.yml`; `dev:full` includes it when
+`LIVEKIT_HOST_GATEWAY` is explicitly set (normally `host-gateway`). After changing this
+mapping, recreate LiveKit. `pnpm check:rooms` verifies the callback path from inside the
+LiveKit container, independently of host readiness and container health. See the
+[recording failure investigation](0008-live-meeting-rooms.md#phase-2-recording-failure-2026-11-29).

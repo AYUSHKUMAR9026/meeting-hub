@@ -23,7 +23,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: cp .env.example .env
       - run: pnpm infra:up
-      - run: docker compose -f infra/docker-compose.yml --profile rooms up -d --wait livekit-server livekit-egress
+      - run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.host-gateway.yml --profile rooms up -d --wait livekit-server livekit-egress
       - run: pnpm db:migrate
       - run: pnpm --filter @meeting-hub/web exec playwright install --with-deps chromium
       - run: pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts
