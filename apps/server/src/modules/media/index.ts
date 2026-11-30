@@ -7,6 +7,7 @@ export {
   renderSpeechChunk,
   planSpeechChunks,
   speechRanges,
+  speechTrimPlan,
   originalTime,
   windowRms,
   type SpeechAudio,
@@ -14,7 +15,7 @@ export {
   type EnergyFrame,
   type SpeechTools,
 } from './speech';
-export { speechPcmArgs, speechChunkArgs } from './ffmpeg/args';
+export { debugAudioArgs, speechPcmArgs, speechChunkArgs, volumeDetectArgs } from './ffmpeg/args';
 export {
   FORMAT_WHITELIST,
   ffprobeArgs,
@@ -64,7 +65,13 @@ export {
   peaksKey,
   roomRecordingKey,
 } from './storage-keys';
-export { JOB_DIR_PREFIX, listJobDirs, sweepStaleJobDirs, withJobDir } from './temp-dirs';
+export {
+  JOB_DIR_PREFIX,
+  listJobDirs,
+  sweepExpiredDebugAudio,
+  sweepStaleJobDirs,
+  withJobDir,
+} from './temp-dirs';
 export {
   firstBatch,
   MAX_PARTS,

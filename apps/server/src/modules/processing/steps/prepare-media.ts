@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { mkdir, rm } from 'node:fs/promises';
 
 import { PermanentError } from '../../../lib/errors';
 import {
@@ -22,6 +23,7 @@ export interface PrepareMediaOptions {
   maxInputBytes: number;
   queue: string;
   timeoutMs?: number;
+  debugKeepAudioMinutes?: number;
 }
 
 /** Sub-phase shares of the step's own progress bar. */
@@ -88,6 +90,7 @@ export function prepareMediaStep(options: PrepareMediaOptions): StepDefinition {
 
           // 2. Probe: is it media, with audio, of an acceptable length?
           const info = await toolkit.inspect(inputPath, signal);
+          const inputVolume = await toolkit.volume(inputPath, signal);
           logger.info(
             { format: info.formatName, durationMs: info.durationMs, codec: info.audio.codec },
             'probed original',
@@ -110,6 +113,29 @@ export function prepareMediaStep(options: PrepareMediaOptions): StepDefinition {
                 ),
             },
           );
+          const normalizedVolume = await toolkit.volume(outputPath, signal);
+          let debugAudioExpiresAt: string | null = null;
+          if (options.debugKeepAudioMinutes && options.debugKeepAudioMinutes > 0) {
+            const debugDir = options.tmpDir;
+            await mkdir(debugDir, { recursive: true });
+            const expires = Date.now() + options.debugKeepAudioMinutes * 60_000;
+            const debugPath = join(
+              debugDir,
+              `meeting-hub-debug-audio-${run.meetingId}-${run.id}-${expires}.m4a`,
+            );
+            await toolkit.keepDebugAudio(
+              outputPath,
+              debugPath,
+              options.debugKeepAudioMinutes,
+              signal,
+            );
+            debugAudioExpiresAt = new Date(expires).toISOString();
+            const timer = setTimeout(
+              () => void rm(debugPath, { force: true }),
+              options.debugKeepAudioMinutes * 60_000,
+            );
+            timer.unref();
+          }
           await ctx.checkpoint();
 
           // 4. Upload both (deterministic keys: a retry overwrites, never duplicates).
@@ -141,6 +167,19 @@ export function prepareMediaStep(options: PrepareMediaOptions): StepDefinition {
               durationMs,
               normalizedBytes: audio.sizeBytes,
               peakPoints: normalized.peaks.length,
+              inputAudio: {
+                durationMs: info.durationMs,
+                sampleRate: info.audio.sampleRate,
+                channels: info.audio.channels,
+                ...inputVolume,
+              },
+              normalizedAudio: {
+                durationMs: normalized.output.durationMs,
+                sampleRate: normalized.output.sampleRate,
+                channels: normalized.output.channels,
+                ...normalizedVolume,
+              },
+              ...(debugAudioExpiresAt ? { debugAudioExpiresAt } : {}),
             },
             // 5. All rows commit with the step's success.
             async commit(tx) {

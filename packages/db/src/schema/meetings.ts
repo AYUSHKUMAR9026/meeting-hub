@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -146,6 +147,10 @@ export const roomSessions = pgTable(
     startedBy: uuid('started_by').references(() => user.id, { onDelete: 'set null' }),
     startedAt: timestamptz('started_at').notNull().defaultNow(),
     endedAt: timestamptz('ended_at'),
+    audioDiagnostics: jsonb('audio_diagnostics')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
     endReason: text('end_reason').$type<
       'host_ended' | 'empty_timeout' | 'max_duration' | 'error'
     >(),

@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PermanentError } from '../../lib/errors';
-import { mixSpeechArgs, speechPcmArgs, speechChunkArgs } from './ffmpeg/args';
+import { mixSpeechArgs, speechPcmArgs, speechChunkArgs, volumeDetectArgs } from './ffmpeg/args';
 import { runProcess } from './ffmpeg/process';
 
 export interface SpeechRange {
@@ -19,6 +19,9 @@ export interface SpeechAudio {
   durationMs: number;
   ranges: SpeechRange[];
   frames: EnergyFrame[];
+  trimFallback?: boolean;
+  speechSecondsRemoved?: number;
+  sourceVolume?: { meanVolumeDb: number | null; maxVolumeDb: number | null; isSilent: boolean };
 }
 export interface SpeechTools {
   ffmpegPath: string;
@@ -54,12 +57,16 @@ export async function mixSpeechAudio(
 export function speechRanges(
   frames: readonly EnergyFrame[],
   durationMs: number,
-  threshold = 0.01,
+  threshold?: number,
   paddingMs = 150,
 ): SpeechRange[] {
+  const sorted = frames.map((frame) => frame.rms).sort((a, b) => a - b);
+  const noiseFloor = sorted[Math.floor(sorted.length * 0.2)] ?? 0;
+  // Adapt to quiet microphones while keeping a small absolute floor for encoder noise.
+  const activeThreshold = threshold ?? Math.min(0.02, Math.max(0.002, noiseFloor * 2.5));
   const spans: { startMs: number; endMs: number }[] = [];
   for (const frame of frames) {
-    if (frame.rms < threshold) continue;
+    if (frame.rms < activeThreshold) continue;
     const startMs = Math.max(0, frame.startMs - paddingMs);
     const endMs = Math.min(durationMs, frame.startMs + 20 + paddingMs);
     const previous = spans.at(-1);
@@ -72,6 +79,19 @@ export function speechRanges(
     trimmed += span.endMs - span.startMs;
     return result;
   });
+}
+
+export function speechTrimPlan(frames: readonly EnergyFrame[], durationMs: number) {
+  let ranges = speechRanges(frames, durationMs);
+  const keptMs = ranges.reduce((sum, range) => sum + range.endMs - range.startMs, 0);
+  const trimFallback = keptMs < durationMs * 0.05;
+  if (trimFallback)
+    ranges = durationMs > 0 ? [{ startMs: 0, endMs: durationMs, trimmedStartMs: 0 }] : [];
+  return {
+    ranges,
+    trimFallback,
+    speechSecondsRemoved: trimFallback ? 0 : Math.max(0, (durationMs - keptMs) / 1000),
+  };
 }
 
 export function originalTime(
@@ -146,6 +166,18 @@ export async function prepareSpeechAudio(
   tools: SpeechTools,
   signal: AbortSignal,
 ): Promise<SpeechAudio> {
+  const measured = await runProcess(tools.ffmpegPath, volumeDetectArgs(input, tools.threads), {
+    signal,
+    timeoutMs: 600_000,
+  });
+  const volume = (key: string) => {
+    const match = measured.stderr.match(
+      new RegExp(`${key}:\\s*(-?(?:\\d+(?:\\.\\d+)?|inf))\\s*dB`, 'i'),
+    );
+    if (!match || match[1]?.toLowerCase() === '-inf') return null;
+    const value = Number(match[1]);
+    return Number.isFinite(value) ? value : null;
+  };
   const path = join(dir, 'speech.pcm');
   const decoded = await runProcess(
     tools.ffmpegPath,
@@ -182,7 +214,20 @@ export async function prepareSpeechAudio(
     frames.push({ startMs: sample / 16, rms: Math.sqrt(square / Math.floor(pending.length / 2)) });
   }
   const durationMs = Math.floor((await stat(path)).size / 32);
-  return { path, durationMs, frames, ranges: speechRanges(frames, durationMs) };
+  // A sparse or unusually quiet source must reach Whisper untrimmed, where its no-speech
+  // confidence can be assessed. Never turn a real microphone recording into an empty request.
+  const plan = speechTrimPlan(frames, durationMs);
+  return {
+    path,
+    durationMs,
+    frames,
+    ...plan,
+    sourceVolume: {
+      meanVolumeDb: volume('mean_volume'),
+      maxVolumeDb: volume('max_volume'),
+      isSilent: volume('mean_volume') === null && volume('max_volume') === null,
+    },
+  };
 }
 
 export async function renderSpeechChunk(

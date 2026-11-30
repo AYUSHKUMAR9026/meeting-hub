@@ -2,9 +2,11 @@ import { pdfText } from './pdf';
 import { test, expect, type Page } from '@playwright/test';
 import { linkFromEmail } from './mailpit';
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const liveAi = process.env.E2E_LIVE_AI === '1';
-const audioFile = process.env.E2E_AUDIO_FILE;
+const bundledSpeech = fileURLToPath(new URL('./fixtures/royalty-free-speech.wav', import.meta.url));
+const audioFile = process.env.E2E_AUDIO_FILE ?? bundledSpeech;
 if (liveAi && (process.env.E2E_REUSE_FULL !== '1' || !audioFile || !existsSync(audioFile))) {
   throw new Error(
     'Real AI room testing requires E2E_REUSE_FULL=1 and E2E_AUDIO_FILE=<speech.wav>.',
@@ -17,7 +19,7 @@ test.use({
     args: [
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
-      ...(liveAi ? [`--use-file-for-fake-audio-capture=${audioFile}`] : []),
+      `--use-file-for-fake-audio-capture=${audioFile}`,
     ],
   },
 });
@@ -88,6 +90,22 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     }
     await expect(host.locator('.lk-participant-tile')).toHaveCount(2);
     await expect(host.locator('.lk-participant-tile[data-lk-audio-muted="false"]')).toHaveCount(2);
+    await expect
+      .poll(
+        async () => {
+          const response = await host.request.get(`/v1/meetings/${meetingId}/room`);
+          const view = (await response.json()) as {
+            audioDiagnostics?: {
+              browser?: Record<string, { micPublished?: boolean; peakLevel?: number }>;
+            };
+          };
+          return Object.values(view.audioDiagnostics?.browser ?? {}).some(
+            (mic) => mic.micPublished && (mic.peakLevel ?? 0) > 0.002,
+          );
+        },
+        { timeout: 30000 },
+      )
+      .toBe(true);
     // Published microphones alone do not prove recording started: lost webhooks
     // previously left this meeting with no Egress exports at all.
     await expect
@@ -124,6 +142,21 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     await expect(host.getByTestId('meeting-status')).toHaveText('Ready', {
       timeout: liveAi ? 600000 : 180000,
     });
+    await expect
+      .poll(async () => {
+        const response = await host.request.get(`/v1/meetings/${meetingId}/room`);
+        const view = (await response.json()) as {
+          audioDiagnostics?: {
+            processing?: { step: string; metrics?: { inputAudio?: { isSilent?: boolean } } }[];
+          };
+        };
+        return Boolean(
+          view.audioDiagnostics?.processing?.some(
+            (step) => step.step === 'prepare_media' && step.metrics?.inputAudio?.isSilent === false,
+          ),
+        );
+      })
+      .toBe(true);
     await expect(host.getByTestId('decision-pdf')).toBeVisible();
     const response = await host.request.get(
       new URL(

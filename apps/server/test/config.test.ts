@@ -74,6 +74,16 @@ describe('loadConfig', () => {
     expect(config.S3_FORCE_PATH_STYLE).toBe(false);
   });
 
+  it('keeps local debug audio disabled by default and refuses retention outside development', () => {
+    expect(loadConfig(validEnv).DEBUG_KEEP_AUDIO_MINUTES).toBe(0);
+    expect(() =>
+      loadConfig({ ...validEnv, NODE_ENV: 'production', DEBUG_KEEP_AUDIO_MINUTES: '1' }),
+    ).toThrow(ConfigError);
+    expect(
+      loadConfig({ ...validEnv, DEBUG_KEEP_AUDIO_MINUTES: '2' }).DEBUG_KEEP_AUDIO_MINUTES,
+    ).toBe(2);
+  });
+
   it('defaults upload settings to 16 MiB parts, 15-minute URLs and a 2 GiB limit', () => {
     const config = loadConfig(validEnv);
     expect(config).toMatchObject({

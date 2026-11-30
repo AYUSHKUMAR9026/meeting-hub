@@ -17,7 +17,7 @@ import type { Logger } from './lib/logger';
 import { createRedis, type Redis } from './lib/redis';
 import { createS3Client } from './lib/s3';
 import { AuditService } from './modules/audit';
-import { ObjectStorage, sweepStaleJobDirs } from './modules/media';
+import { ObjectStorage, sweepExpiredDebugAudio, sweepStaleJobDirs } from './modules/media';
 import { createMeetingMaintenance, type MeetingMaintenance } from './modules/meetings';
 import {
   createFeatureFlagService,
@@ -148,6 +148,12 @@ export async function startWorkerRuntime(
       .map((s) => s.timeoutMs),
   );
   const removed = await sweepStaleJobDirs(config.MEDIA_TMP_DIR, longestStep + TIMEOUT_GRACE_MS);
+  await sweepExpiredDebugAudio(config.MEDIA_TMP_DIR);
+  const debugAudioSweep = setInterval(
+    () => void sweepExpiredDebugAudio(config.MEDIA_TMP_DIR),
+    30_000,
+  );
+  debugAudioSweep.unref();
   if (removed) logger.warn({ removed }, 'removed stale media job directories');
 
   const workers = startProcessingWorkers({
@@ -203,6 +209,7 @@ export async function startWorkerRuntime(
     maintenance,
     close: async (force = false) => {
       clearInterval(providerHeartbeat);
+      clearInterval(debugAudioSweep);
       await outbox?.stop();
       await workers.close(force);
       await maintenance?.close();

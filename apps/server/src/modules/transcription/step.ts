@@ -49,6 +49,10 @@ async function completeTranscript(
       ...speechAssessment(segments),
       speechDurationMs: result.telemetry?.speechDurationMs ?? null,
       speechSecondsSent: result.telemetry?.speechSecondsSent ?? null,
+      speechSecondsRemoved: result.telemetry?.speechSecondsRemoved ?? null,
+      trimFallback: result.telemetry?.trimFallback ?? false,
+      groqConfidence: result.telemetry?.groqConfidence ?? null,
+      mixedFallback: result.telemetry?.mixedFallback ?? false,
       peakRms: result.telemetry?.peakRms ?? null,
       trackCount: result.telemetry?.trackCount ?? null,
     };

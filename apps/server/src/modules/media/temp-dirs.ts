@@ -4,6 +4,25 @@ import { join } from 'node:path';
 
 /** Every job directory starts with this, so the startup sweep only touches our own directories. */
 export const JOB_DIR_PREFIX = 'meeting-hub-job-';
+const DEBUG_AUDIO_PREFIX = 'meeting-hub-debug-audio-';
+
+/** Delete expired, content-bearing developer debug clips, including after a worker restart. */
+export async function sweepExpiredDebugAudio(baseDir: string, now = Date.now()) {
+  let names: string[];
+  try {
+    names = await readdir(baseDir);
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const name of names) {
+    const match = new RegExp(`^${DEBUG_AUDIO_PREFIX}[^/]+-(\\d+)\\.m4a$`).exec(name);
+    if (!match || Number(match[1]) > now) continue;
+    await rm(join(baseDir, name), { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+    removed++;
+  }
+  return removed;
+}
 
 /** Host names may contain '-'; keep them out of the separator's way. */
 const safeHost = () =>

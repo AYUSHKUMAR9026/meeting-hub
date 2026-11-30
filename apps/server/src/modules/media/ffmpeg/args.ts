@@ -43,6 +43,61 @@ const inputSafety = () => [
   FORMAT_WHITELIST,
 ];
 
+export function volumeDetectArgs(inputPath: string, threads: number): string[] {
+  return [
+    '-hide_banner',
+    '-nostdin',
+    '-threads',
+    String(threads),
+    ...inputSafety(),
+    '-i',
+    fileUrl(inputPath),
+    '-map',
+    '0:a:0',
+    '-vn',
+    '-sn',
+    '-dn',
+    '-af',
+    'volumedetect',
+    '-f',
+    'null',
+    '-',
+  ];
+}
+
+export function debugAudioArgs(
+  inputPath: string,
+  outputPath: string,
+  seconds: number,
+  threads: number,
+): string[] {
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('Invalid debug audio duration');
+  return [
+    '-hide_banner',
+    '-nostdin',
+    '-loglevel',
+    'error',
+    '-threads',
+    String(threads),
+    ...inputSafety(),
+    '-i',
+    fileUrl(inputPath),
+    '-map',
+    '0:a:0',
+    '-vn',
+    '-sn',
+    '-dn',
+    '-t',
+    String(seconds),
+    '-c:a',
+    'copy',
+    '-map_metadata',
+    '-1',
+    '-y',
+    fileUrl(outputPath),
+  ];
+}
+
 /** Build a fallback mix only after the per-track transcription plan is unavailable. */
 export function mixSpeechArgs(input: {
   tracks: { path: string; offsetMs: number }[];

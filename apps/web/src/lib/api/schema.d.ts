@@ -2845,6 +2845,9 @@ export interface paths {
                             canJoin: boolean;
                             /** @enum {string} */
                             recordingStatus: "off" | "pending" | "active" | "done" | "failed";
+                            audioDiagnostics?: {
+                                [key: string]: unknown;
+                            };
                             present: {
                                 /** Format: uuid */
                                 userId: string;
@@ -2967,6 +2970,9 @@ export interface paths {
                             canJoin: boolean;
                             /** @enum {string} */
                             recordingStatus: "off" | "pending" | "active" | "done" | "failed";
+                            audioDiagnostics?: {
+                                [key: string]: unknown;
+                            };
                             present: {
                                 /** Format: uuid */
                                 userId: string;
@@ -3189,6 +3195,9 @@ export interface paths {
                             canJoin: boolean;
                             /** @enum {string} */
                             recordingStatus: "off" | "pending" | "active" | "done" | "failed";
+                            audioDiagnostics?: {
+                                [key: string]: unknown;
+                            };
                             present: {
                                 /** Format: uuid */
                                 userId: string;
@@ -3235,6 +3244,110 @@ export interface paths {
                 };
                 /** @description Default Response */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meetings/{id}/room/audio-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        micPublished: boolean;
+                        publishAfterConsentMs: number | null;
+                        consentToPublishMs: number | null;
+                        mutedEvents: number;
+                        unmutedEvents: number;
+                        muteEventOffsetsMs: number[];
+                        unmuteEventOffsetsMs: number[];
+                        peakLevel: number;
+                        meanLevel: number;
+                        selectedDevicePublished: boolean | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };

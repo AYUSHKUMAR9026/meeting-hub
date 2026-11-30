@@ -11,6 +11,7 @@ import { RoomExtras } from '@/components/meetings/room-extras';
 import { AiDisclosure } from '@/components/meetings/ai-disclosure';
 import { handleRoomChannelLogging } from '@/lib/room-logging';
 import { SafeVideoConference } from '@/components/meetings/safe-video-conference';
+import { MicInputMeter } from '@/components/meetings/mic-input-meter';
 
 export default function RoomPage() {
   useEffect(handleRoomChannelLogging, []);
@@ -21,6 +22,7 @@ export default function RoomPage() {
   const [host, setHost] = useState(false);
   const [ack, setAck] = useState(false);
   const [choices, setChoices] = useState<LocalUserChoices>();
+  const [consentAtMs, setConsentAtMs] = useState<number | null>(null);
   const [join, setJoin] = useState<{ url: string; token: string }>();
   const [error, setError] = useState('');
   const leaving = useRef(false);
@@ -33,7 +35,12 @@ export default function RoomPage() {
   const liveRoom = useMemo(
     () =>
       new Room({
-        audioCaptureDefaults: { deviceId: choices?.audioDeviceId },
+        audioCaptureDefaults: {
+          deviceId: choices?.audioDeviceId,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
         videoCaptureDefaults: { deviceId: choices?.videoDeviceId },
       }),
     [choices],
@@ -79,15 +86,25 @@ export default function RoomPage() {
       {!join ? (
         <>
           <label>
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I
-            acknowledge the recording notice
+            <input
+              type="checkbox"
+              checked={ack}
+              onChange={(e) => {
+                setAck(e.target.checked);
+                setConsentAtMs(e.target.checked ? Date.now() : null);
+              }}
+            />{' '}
+            I acknowledge the recording notice
           </label>
           {(!recording || ack) && (
-            <PreJoin
-              defaults={{ username: currentUser.name, audioEnabled: true, videoEnabled: true }}
-              onSubmit={(local) => void connect(local).catch((e) => setError(problemMessage(e)))}
-              onError={(e) => setError(e.message)}
-            />
+            <>
+              <MicInputMeter />
+              <PreJoin
+                defaults={{ username: currentUser.name, audioEnabled: true, videoEnabled: true }}
+                onSubmit={(local) => void connect(local).catch((e) => setError(problemMessage(e)))}
+                onError={(e) => setError(e.message)}
+              />
+            </>
           )}
         </>
       ) : (
@@ -108,7 +125,11 @@ export default function RoomPage() {
           data-lk-theme="default"
           style={{ height: '75vh', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)' }}
         >
-          <RoomExtras meetingId={id} />
+          <RoomExtras
+            meetingId={id}
+            audioDeviceId={choices?.audioDeviceId}
+            consentAtMs={consentAtMs}
+          />
           <SafeVideoConference />
         </LiveKitRoom>
       )}

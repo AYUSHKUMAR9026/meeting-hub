@@ -1,0 +1,1 @@
+ALTER TABLE "room_sessions" ADD COLUMN "audio_diagnostics" jsonb DEFAULT '{}'::jsonb NOT NULL;

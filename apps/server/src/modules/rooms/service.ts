@@ -17,6 +17,9 @@ import {
   recordings,
   domainEvents,
   roomMessages,
+  processingRuns,
+  processingSteps,
+  meetingDocuments,
   asc,
 } from '@meeting-hub/db';
 import type { Database } from '../../lib/db';
@@ -99,6 +102,69 @@ export class RoomService {
       .select({ state: roomExports.state, sourceId: roomExports.sourceId })
       .from(roomExports)
       .where(and(eq(roomExports.workspaceId, actor.workspaceId), eq(roomExports.meetingId, id)));
+    const [session] = await this.db
+      .select({ audioDiagnostics: roomSessions.audioDiagnostics })
+      .from(roomSessions)
+      .where(and(eq(roomSessions.workspaceId, actor.workspaceId), eq(roomSessions.meetingId, id)))
+      .orderBy(sql`${roomSessions.startedAt} DESC`)
+      .limit(1);
+    let audioDiagnostics = session?.audioDiagnostics ?? {};
+    if (canHost && session) {
+      const [run] = await this.db
+        .select({ id: processingRuns.id })
+        .from(processingRuns)
+        .where(
+          and(eq(processingRuns.workspaceId, actor.workspaceId), eq(processingRuns.meetingId, id)),
+        )
+        .orderBy(sql`${processingRuns.createdAt} DESC`)
+        .limit(1);
+      const [document] = await this.db
+        .select({
+          model: meetingDocuments.model,
+          inputTokens: meetingDocuments.inputTokens,
+          outputTokens: meetingDocuments.outputTokens,
+        })
+        .from(meetingDocuments)
+        .where(
+          and(
+            eq(meetingDocuments.workspaceId, actor.workspaceId),
+            eq(meetingDocuments.meetingId, id),
+            eq(meetingDocuments.isCurrent, true),
+          ),
+        )
+        .limit(1);
+      const steps = run
+        ? await this.db
+            .select({
+              name: processingSteps.name,
+              status: processingSteps.status,
+              metadata: processingSteps.metadata,
+            })
+            .from(processingSteps)
+            .where(
+              and(
+                eq(processingSteps.workspaceId, actor.workspaceId),
+                eq(processingSteps.runId, run.id),
+              ),
+            )
+            .orderBy(processingSteps.position)
+        : [];
+      audioDiagnostics = {
+        ...audioDiagnostics,
+        processing: steps.map(({ name, status, metadata }) => ({
+          step: name,
+          status,
+          metrics: metadata,
+        })),
+        llm: document
+          ? {
+              model: document.model,
+              inputTokens: document.inputTokens,
+              outputTokens: document.outputTokens,
+            }
+          : null,
+      };
+    }
     const mix = exports.find((item) => item.sourceId === 'mixed');
     const failed = exports.some((item) => item.state === 'failed');
     return {
@@ -121,7 +187,80 @@ export class RoomService {
                     ? 'failed'
                     : 'pending'))
         : ('off' as const),
+      ...(canHost ? { audioDiagnostics } : {}),
     };
+  }
+
+  async reportAudioDiagnostics(
+    actor: WorkspaceActor,
+    id: string,
+    input: {
+      micPublished: boolean;
+      publishAfterConsentMs: number | null;
+      consentToPublishMs: number | null;
+      mutedEvents: number;
+      unmutedEvents: number;
+      peakLevel: number;
+      meanLevel: number;
+      muteEventOffsetsMs: number[];
+      unmuteEventOffsetsMs: number[];
+      selectedDevicePublished: boolean | null;
+    },
+  ) {
+    const { meeting } = await this.access(actor, id, 'join');
+    const [session] = await this.db
+      .select()
+      .from(roomSessions)
+      .where(
+        and(
+          eq(roomSessions.workspaceId, actor.workspaceId),
+          eq(roomSessions.meetingId, id),
+          isNull(roomSessions.endedAt),
+        ),
+      );
+    if (!session) throw new NotFoundError();
+    const [attendance] = await this.db
+      .select({
+        id: roomAttendance.id,
+        consentAcknowledgedAt: roomAttendance.consentAcknowledgedAt,
+      })
+      .from(roomAttendance)
+      .where(
+        and(
+          eq(roomAttendance.sessionId, session.id),
+          eq(roomAttendance.userId, actor.userId),
+          isNull(roomAttendance.leftAt),
+        ),
+      );
+    if (!attendance) throw new NotFoundError();
+    if (meeting.recordingEnabled && !attendance.consentAcknowledgedAt) throw new NotFoundError();
+    await this.mergeAudioDiagnostics(session.id, (current) => ({
+      ...current,
+      browser: {
+        ...((current.browser as Record<string, unknown> | undefined) ?? {}),
+        [attendance.id]: { ...input, observedAt: new Date().toISOString() },
+      },
+    }));
+  }
+
+  private async mergeAudioDiagnostics(
+    sessionId: string,
+    update: (current: Record<string, unknown>) => Record<string, unknown>,
+  ) {
+    await this.db.transaction(async (tx) => {
+      const [session] = await tx
+        .select({ audioDiagnostics: roomSessions.audioDiagnostics })
+        .from(roomSessions)
+        .where(eq(roomSessions.id, sessionId))
+        .for('update');
+      if (!session) return;
+      await tx
+        .update(roomSessions)
+        .set({
+          audioDiagnostics: update(session.audioDiagnostics as Record<string, unknown>),
+        })
+        .where(eq(roomSessions.id, sessionId));
+    });
   }
 
   async messages(actor: WorkspaceActor, id: string) {
@@ -231,7 +370,12 @@ export class RoomService {
     return this.view(actor, id);
   }
 
-  private async capture(session: Session, sourceId: string, attendanceId: string | null) {
+  private async capture(
+    session: Session,
+    trackSid: string,
+    attendanceId: string | null,
+    sourceKey = trackSid,
+  ) {
     const storageKey = roomRecordingKey(
       session.workspaceId,
       session.meetingId,
@@ -244,7 +388,7 @@ export class RoomService {
         workspaceId: session.workspaceId,
         meetingId: session.meetingId,
         attendanceId,
-        sourceId,
+        sourceId: sourceKey,
         storageKey,
       })
       .onConflictDoNothing()
@@ -254,7 +398,7 @@ export class RoomService {
       const egressId = await this.provider.startRecording(
         session.id,
         storageKey,
-        attendanceId ? sourceId : undefined,
+        attendanceId ? trackSid : undefined,
       );
       await this.db
         .update(roomExports)
@@ -265,6 +409,17 @@ export class RoomService {
         .update(roomExports)
         .set({ state: 'failed' })
         .where(eq(roomExports.id, record.id));
+      await this.mergeAudioDiagnostics(session.id, (current) => ({
+        ...current,
+        egress: {
+          ...((current.egress as Record<string, unknown> | undefined) ?? {}),
+          [record.id]: {
+            sourceId: sourceKey,
+            status: 'failed',
+            error: 'egress_start_failed',
+          },
+        },
+      }));
       if (attendanceId) await this.capture(session, 'mixed', null);
     }
   }
@@ -544,8 +699,36 @@ export class RoomService {
       const attendance = await this.db
         .select()
         .from(roomAttendance)
-        .where(and(eq(roomAttendance.sessionId, s.id), isNull(roomAttendance.leftAt)));
+        .where(eq(roomAttendance.sessionId, s.id));
       const person = attendance.find((a) => a.userId === event.participant?.identity);
+      const eventName = event.event as string;
+      if (
+        person &&
+        ['track_published', 'track_unpublished', 'track_muted', 'track_unmuted'].includes(
+          eventName,
+        ) &&
+        event.track?.type === TrackType.AUDIO &&
+        event.track.source === TrackSource.MICROPHONE
+      ) {
+        await this.mergeAudioDiagnostics(s.id, (data) => {
+          const trackEvents =
+            (data.livekitTracks as Record<string, Record<string, unknown>> | undefined) ?? {};
+          const currentTrack = trackEvents[event.track!.sid] ?? { attendanceId: person.id };
+          const key =
+            eventName === 'track_published'
+              ? 'publishedAt'
+              : eventName === 'track_unpublished'
+                ? 'unpublishedAt'
+                : eventName === 'track_muted'
+                  ? 'mutedAt'
+                  : 'unmutedAt';
+          trackEvents[event.track!.sid] = {
+            ...currentTrack,
+            [key]: new Date(Number(event.createdAt) * 1000).toISOString(),
+          };
+          return { ...data, livekitTracks: trackEvents };
+        });
+      }
       if (event.event === 'participant_joined' && person && !s.endedAt)
         await this.db
           .update(roomAttendance)
@@ -571,7 +754,29 @@ export class RoomService {
           .select()
           .from(meetings)
           .where(and(eq(meetings.id, s.meetingId), isNull(meetings.deletedAt)));
-        if (meeting?.recordingEnabled) await this.capture(s, event.track.sid, person.id);
+        if (meeting?.recordingEnabled) {
+          const [existing] = await this.db
+            .select({ state: roomExports.state })
+            .from(roomExports)
+            .where(and(eq(roomExports.sessionId, s.id), eq(roomExports.sourceId, event.track.sid)));
+          const [diagnostic] = await this.db
+            .select({ audioDiagnostics: roomSessions.audioDiagnostics })
+            .from(roomSessions)
+            .where(eq(roomSessions.id, s.id));
+          const trackState = (
+            diagnostic?.audioDiagnostics.livekitTracks as
+              Record<string, { unpublishedAt?: string }> | undefined
+          )?.[event.track.sid];
+          const republished = Boolean(
+            trackState?.unpublishedAt &&
+            new Date(trackState.unpublishedAt).getTime() <= Number(event.createdAt) * 1000,
+          );
+          const sourceKey =
+            existing && (!['pending', 'active'].includes(existing.state) || republished)
+              ? `${event.track.sid}:${event.id}`
+              : event.track.sid;
+          await this.capture(s, event.track.sid, person.id, sourceKey);
+        }
       }
       if (event.event === 'room_finished' && !s.endedAt) await this.finish(s, 'empty_timeout');
       if (event.event === 'egress_ended' && event.egressInfo) {
@@ -585,6 +790,27 @@ export class RoomService {
             ),
           );
         if (item) {
+          const info = event.egressInfo;
+          await this.mergeAudioDiagnostics(s.id, (data) => {
+            const egress = (data.egress as Record<string, unknown> | undefined) ?? {};
+            egress[info.egressId] = {
+              status: String(info.status),
+              error: info.error ? 'egress_failed' : null,
+              startedAt: info.fileResults[0]?.startedAt
+                ? new Date(Number(info.fileResults[0].startedAt / 1000000n)).toISOString()
+                : null,
+              endedAt: info.fileResults[0]?.endedAt
+                ? new Date(Number(info.fileResults[0].endedAt / 1000000n)).toISOString()
+                : null,
+              durationMs: info.fileResults[0]?.duration
+                ? Number(info.fileResults[0].duration / 1000000n)
+                : null,
+              sizeBytes:
+                info.fileResults[0]?.size != null ? Number(info.fileResults[0].size) : null,
+              sourceId: item.sourceId,
+            };
+            return { ...data, egress };
+          });
           await this.reconcile(item, s);
           // Egress normally completes after finish() returns. Once the final
           // webhook marks every track done, the pending-export sweep has nothing

@@ -28,6 +28,7 @@
     "test:e2e": "pnpm --filter @meeting-hub/web test:e2e",
     "prepare": "simple-git-hooks",
     "dev:full": "node scripts/dev-full.mjs",
+    "debug:meeting": "pnpm --filter @meeting-hub/db exec tsx scripts/debug-meeting.ts",
     "db:seed": "pnpm --filter @meeting-hub/server db:seed"
   },
   "devDependencies": {

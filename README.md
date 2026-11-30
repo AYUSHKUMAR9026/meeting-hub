@@ -301,6 +301,8 @@ The fake transcription and analysis providers produce development fixtures.
 The fake room provider supplies synthetic recordings for API tests. Select the livekit provider to hold browser calls.
 See [ADR 0008](docs/adr/0008-live-meeting-rooms.md) for consent, storage and network requirements.
 
+Room owners and workspace admins can open **Audio diagnostics** on the meeting page for content-free capture and processing metrics. `pnpm debug:meeting <meetingId>` prints the same metadata without transcript or audio content. For local debugging only, `DEBUG_KEEP_AUDIO_MINUTES=N` retains the first N minutes of each normalized track under `MEDIA_TMP_DIR`; it defaults to `0`, expires after N minutes, and is accepted only with `NODE_ENV=development`. Keep this local flag off outside an intentional debugging session.
+
 Run the optional real-media browser test with `E2E_ROOMS=1 pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts`.
 The manually dispatched LiveKit room browser workflow runs it with Chromium fake devices against real LiveKit and Egress.
 

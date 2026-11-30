@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { AccessToken, WebhookReceiver } from 'livekit-server-sdk';
+import { AccessToken, TrackSource, TrackType, WebhookReceiver } from 'livekit-server-sdk';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { WebhookEvent } from 'livekit-server-sdk';
@@ -31,7 +31,7 @@ import {
 } from './support/harness';
 import { startWorkerRuntime, type WorkerRuntime } from '../src/worker-runtime';
 import { NotFoundError } from '../src/lib/errors';
-import { FakeRoomProvider, RoomService } from '../src/modules/rooms';
+import { FakeRoomProvider, RoomService, type RoomProvider } from '../src/modules/rooms';
 
 let t: TestApp;
 let worker: WorkerRuntime;
@@ -47,6 +47,96 @@ it('copies Egress staging objects to extension-free recording keys', async () =>
   await t.deps.storage.deleteObjects([key, key + '.ogg']);
 });
 const prefix = 'rooms-test-' + randomUUID();
+it('starts per-track Egress on a late mic publish and retains mute, unmute and unpublish times', async () => {
+  const fake = new FakeRoomProvider();
+  const provider: RoomProvider = {
+    createRoom: (name) => fake.createRoom(name),
+    mintJoinToken: (grant) => fake.mintJoinToken(grant),
+    endRoom: (name) => fake.endRoom(name),
+    startRecording: (room) => fake.startRecording(room),
+    stopRecording: (id) => fake.stopRecording(id),
+    handleWebhook: () => fake.handleWebhook(),
+    roomExists: (name) => fake.roomExists(name),
+    listRooms: () => fake.listRooms(),
+    recordingState: (id) => fake.recordingState(id),
+    recordingStartedAt: () => fake.recordingStartedAt(),
+  };
+  const rooms = new RoomService(
+    t.deps.db.db,
+    testConfig({
+      ROOM_PROVIDER: 'livekit',
+      LIVEKIT_API_KEY: 'fixture-key',
+      LIVEKIT_API_SECRET: 'fixture-secret-that-is-long-enough-for-livekit',
+    }),
+    t.deps.storage,
+    t.deps.audit,
+    () => Promise.resolve(),
+    provider,
+    () => Promise.resolve(true),
+  );
+  const [meeting] = await t.deps.db.db
+    .insert(meetings)
+    .values({
+      workspaceId,
+      title: 'Late microphone publish',
+      occurredAt: new Date(),
+      createdBy: owner.userId,
+    })
+    .returning();
+  const actor = { workspaceId, userId: owner.userId, role: 'owner' as const };
+  await rooms.start(actor, meeting!.id, true);
+  await rooms.join(actor, meeting!.id, true);
+  const [session] = await t.deps.db.db
+    .select()
+    .from(roomSessions)
+    .where(eq(roomSessions.meetingId, meeting!.id));
+  const start = vi.spyOn(provider, 'startRecording');
+  const webhook = vi.spyOn(provider, 'handleWebhook');
+  const track = { sid: 'TR_late_mic', type: TrackType.AUDIO, source: TrackSource.MICROPHONE };
+  const event = (name: string, id: string) =>
+    WebhookEvent.fromJson({
+      id,
+      event: name,
+      createdAt: Math.floor(Date.now() / 1000),
+      room: { name: session!.id },
+      participant: { identity: owner.userId },
+      track: { sid: track.sid, type: 'AUDIO', source: 'MICROPHONE' },
+    });
+  try {
+    webhook.mockResolvedValueOnce(event('track_published', randomUUID()));
+    await rooms.webhook('fixture', 'fixture');
+    const [exported] = await t.deps.db.db
+      .select()
+      .from(roomExports)
+      .where(eq(roomExports.sessionId, session!.id));
+    expect(exported?.state).toBe('active');
+    expect(start).toHaveBeenCalledWith(session!.id, exported!.storageKey, track.sid);
+    webhook.mockResolvedValueOnce(event('track_muted', randomUUID()));
+    await rooms.webhook('fixture', 'fixture');
+    webhook.mockResolvedValueOnce(event('track_unmuted', randomUUID()));
+    await rooms.webhook('fixture', 'fixture');
+    webhook.mockResolvedValueOnce(event('track_unpublished', randomUUID()));
+    await rooms.webhook('fixture', 'fixture');
+    webhook.mockResolvedValueOnce(event('track_published', randomUUID()));
+    await rooms.webhook('fixture', 'fixture');
+    expect(start).toHaveBeenCalledTimes(2);
+    const view = await rooms.view(actor, meeting!.id);
+    const tracks = view.audioDiagnostics?.livekitTracks as Record<string, Record<string, string>>;
+    expect(Object.keys(tracks[track.sid] ?? {})).toEqual(
+      expect.arrayContaining([
+        'publishedAt',
+        'mutedAt',
+        'unmutedAt',
+        'unpublishedAt',
+        'attendanceId',
+      ]),
+    );
+  } finally {
+    start.mockRestore();
+    webhook.mockRestore();
+    await t.deps.db.db.delete(meetings).where(eq(meetings.id, meeting!.id));
+  }
+});
 it.each(['webhook', 'sweep'])(
   'starts processing once after late participant export completion (%s)',
   async (completion) => {

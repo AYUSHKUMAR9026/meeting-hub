@@ -37,6 +37,34 @@ export type TranscriptionResult =
       telemetry?: {
         speechDurationMs: number;
         speechSecondsSent: number;
+        speechSecondsRemoved?: number;
+        trimFallback?: boolean;
+        groqConfidence?: {
+          minNoSpeechProb: number | null;
+          maxNoSpeechProb: number | null;
+          meanNoSpeechProb: number | null;
+          minAvgLogprob: number | null;
+          maxAvgLogprob: number | null;
+          meanAvgLogprob: number | null;
+          filteredSegments: number;
+        };
+        trackAudio?: {
+          trackIndex: number;
+          sourceDurationMs: number;
+          sourceSampleRate: number | null;
+          sourceChannels: number | null;
+          sourceMeanVolumeDb: number | null;
+          sourceMaxVolumeDb: number | null;
+          sourceIsSilent: boolean;
+          normalizedDurationMs: number;
+          normalizedSampleRate: number;
+          normalizedChannels: number;
+          normalizedMeanVolumeDb: number | null;
+          normalizedMaxVolumeDb: number | null;
+          normalizedIsSilent: boolean;
+          startOffsetMs: number;
+        }[];
+        mixedFallback?: boolean;
         peakRms?: number;
         trackCount?: number;
       };

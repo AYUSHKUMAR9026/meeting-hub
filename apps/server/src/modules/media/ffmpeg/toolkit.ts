@@ -1,6 +1,13 @@
 import { PermanentError } from '../../../lib/errors';
 import { PeaksAccumulator, type PeaksJson } from '../peaks';
-import { ffprobeArgs, normalizeArgs, NORMALIZED_AUDIO, PEAKS_PCM } from './args';
+import {
+  debugAudioArgs,
+  ffprobeArgs,
+  normalizeArgs,
+  NORMALIZED_AUDIO,
+  PEAKS_PCM,
+  volumeDetectArgs,
+} from './args';
 import { ProcessSpawnError, runProcess } from './process';
 import {
   assertDuration,
@@ -70,6 +77,51 @@ export class MediaToolkit {
     const info = await this.probe(path, signal);
     assertProcessable(info, this.options);
     return info;
+  }
+
+  async volume(path: string, signal?: AbortSignal) {
+    const result = await this.run(
+      this.options.ffmpegPath,
+      volumeDetectArgs(path, this.options.threads),
+      {
+        timeoutMs: 600_000,
+        ...(signal ? { signal } : {}),
+      },
+    );
+    if (result.exitCode !== 0) throw unreadableMedia('ffmpeg could not measure audio volume');
+    const value = (name: string) => {
+      const match = result.stderr.match(
+        new RegExp(`${name}:\\s*(-?(?:\\d+(?:\\.\\d+)?|inf))\\s*dB`, 'i'),
+      );
+      if (!match || match[1]?.toLowerCase() === '-inf') return null;
+      const parsed = Number(match[1]);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const meanVolumeDb = value('mean_volume');
+    const maxVolumeDb = value('max_volume');
+    return {
+      meanVolumeDb,
+      maxVolumeDb,
+      isSilent: meanVolumeDb === null && maxVolumeDb === null,
+    };
+  }
+
+  async keepDebugAudio(
+    inputPath: string,
+    outputPath: string,
+    minutes: number,
+    signal?: AbortSignal,
+  ) {
+    const result = await this.run(
+      this.options.ffmpegPath,
+      debugAudioArgs(inputPath, outputPath, minutes * 60, this.options.threads),
+      {
+        timeoutMs: 600_000,
+        ...(signal ? { signal } : {}),
+      },
+    );
+    if (result.exitCode !== 0)
+      throw unreadableMedia('ffmpeg could not create the local debug audio clip');
   }
 
   /**

@@ -41,6 +41,17 @@ export function RoomControls({ id, allowStart }: { id: string; allowStart: boole
       </p>
       {room.present.length > 0 && <p>{room.present.map((p) => p.name).join(', ')}</p>}
       {room.recordingStatus === 'failed' && <p role="alert">Recording failed</p>}
+      {room.canHost && room.audioDiagnostics && Object.keys(room.audioDiagnostics).length > 0 && (
+        <details className="rounded border p-3">
+          <summary className="cursor-pointer font-medium">Audio diagnostics</summary>
+          <pre
+            className="mt-2 max-h-80 overflow-auto text-xs"
+            aria-label="Content-free audio diagnostic metrics"
+          >
+            {JSON.stringify(room.audioDiagnostics, null, 2)}
+          </pre>
+        </details>
+      )}
       {allowStart && room.canHost && (room.status === 'none' || room.status === 'scheduled') && (
         <>
           <p>
