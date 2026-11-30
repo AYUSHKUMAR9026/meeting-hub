@@ -34,9 +34,11 @@ const transcriptionEnv = {
   PUBLIC_WEB_URL: process.env.E2E_BASE_URL ?? 'http://localhost:3000',
   FEATURE_FLAGS_OVERRIDE:
     'transcription.enabled=true,analysis.enabled=true,exports.enabled=true,sharing.enabled=true,review.enabled=true,progress.enabled=true' +
-    (process.env.E2E_ROOMS === '1'
+    (process.env.E2E_ROOMS === '1' && process.env.E2E_MIXED_AUDIO !== '1'
       ? ',rooms.enabled=true,transcription.per_track_speakers=true'
-      : ''),
+      : process.env.E2E_ROOMS === '1'
+        ? ',rooms.enabled=true'
+        : ''),
 };
 
 export default defineConfig({

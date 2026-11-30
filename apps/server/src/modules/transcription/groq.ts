@@ -28,6 +28,8 @@ const segment = z.object({
   text: z.string().max(10000),
   start: z.number().nonnegative(),
   end: z.number().nonnegative(),
+  no_speech_prob: z.number().min(0).max(1).optional(),
+  avg_logprob: z.number().optional(),
 });
 const resultSchema = z.object({
   language: z.string().optional(),
@@ -42,6 +44,51 @@ export function glossaryHint(terms: readonly string[]) {
     hint = next;
   }
   return hint;
+}
+
+const knownHallucinations = new Set([
+  'thank you for watching',
+  'thanks for watching',
+  'please subscribe',
+]);
+export function filterGroqSegments(rows: readonly z.infer<typeof segment>[]) {
+  const filtered = rows.filter((row) => {
+    const text = row.text
+      .trim()
+      .toLowerCase()
+      .replace(/[.!?]+$/g, '');
+    return (
+      (row.no_speech_prob ?? 0) <= 0.6 &&
+      (row.avg_logprob ?? 0) >= -1.0 &&
+      !knownHallucinations.has(text)
+    );
+  });
+  const stats = (values: number[]) =>
+    values.length
+      ? {
+          min: Math.min(...values),
+          max: Math.max(...values),
+          mean: values.reduce((a, b) => a + b, 0) / values.length,
+        }
+      : { min: null, max: null, mean: null };
+  const noSpeech = stats(
+    rows.flatMap((row) => (row.no_speech_prob === undefined ? [] : [row.no_speech_prob])),
+  );
+  const logprob = stats(
+    rows.flatMap((row) => (row.avg_logprob === undefined ? [] : [row.avg_logprob])),
+  );
+  return {
+    rows: filtered,
+    summary: {
+      minNoSpeechProb: noSpeech.min,
+      maxNoSpeechProb: noSpeech.max,
+      meanNoSpeechProb: noSpeech.mean,
+      minAvgLogprob: logprob.min,
+      maxAvgLogprob: logprob.max,
+      meanAvgLogprob: logprob.mean,
+      filteredSegments: rows.length - filtered.length,
+    },
+  };
 }
 
 export class GroqTranscriptionProvider implements TranscriptionProvider {
@@ -86,6 +133,7 @@ export class GroqTranscriptionProvider implements TranscriptionProvider {
         'Configure the transcription provider key in System readiness.',
       );
     const combined: TranscriptSegment[] = [];
+    const confidence: ReturnType<typeof filterGroqSegments>['summary'][] = [];
     let language = options.language;
     for (const [index, chunk] of planSpeechChunks(
       audio.ranges,
@@ -139,9 +187,12 @@ export class GroqTranscriptionProvider implements TranscriptionProvider {
         if (!response.ok) await providerError(response);
         const parsed = resultSchema.safeParse(await response.json().catch(() => null));
         if (!parsed.success) throw new ProviderRetryError(5000, false);
-        const rows = parsed.data.words?.length
-          ? parsed.data.words.map((v) => ({ ...v, text: v.word }))
-          : (parsed.data.segments ?? []);
+        const rawRows = parsed.data.segments ?? [];
+        const filtered = filterGroqSegments(rawRows);
+        confidence.push(filtered.summary);
+        const rows = rawRows.length
+          ? filtered.rows
+          : (parsed.data.words ?? []).map((v) => ({ ...v, text: v.word }));
         completed = {
           status: 'completed',
           language: parsed.data.language ?? language,
@@ -175,7 +226,33 @@ export class GroqTranscriptionProvider implements TranscriptionProvider {
           Math.min(300000, this.options.hourSeconds * 1000, this.options.daySeconds * 1000),
         ).reduce((n, c) => n + (c.endMs - c.startMs) / 1000, 0),
         peakRms: audio.frames.reduce((peak, f) => Math.max(peak, f.rms), 0),
+        speechSecondsRemoved: audio.speechSecondsRemoved,
+        trimFallback: audio.trimFallback,
+        groqConfidence: confidence.length
+          ? {
+              minNoSpeechProb: min(confidence.map((c) => c.minNoSpeechProb)),
+              maxNoSpeechProb: max(confidence.map((c) => c.maxNoSpeechProb)),
+              meanNoSpeechProb: mean(confidence.map((c) => c.meanNoSpeechProb)),
+              minAvgLogprob: min(confidence.map((c) => c.minAvgLogprob)),
+              maxAvgLogprob: max(confidence.map((c) => c.maxAvgLogprob)),
+              meanAvgLogprob: mean(confidence.map((c) => c.meanAvgLogprob)),
+              filteredSegments: confidence.reduce((n, c) => n + c.filteredSegments, 0),
+            }
+          : undefined,
       },
     };
   }
 }
+
+const min = (values: (number | null)[]) => {
+  const v = values.filter((x): x is number => x !== null);
+  return v.length ? Math.min(...v) : null;
+};
+const max = (values: (number | null)[]) => {
+  const v = values.filter((x): x is number => x !== null);
+  return v.length ? Math.max(...v) : null;
+};
+const mean = (values: (number | null)[]) => {
+  const v = values.filter((x): x is number => x !== null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};

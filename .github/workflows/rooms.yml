@@ -1,6 +1,7 @@
 name: LiveKit room browser test
 on:
   workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -10,6 +11,7 @@ jobs:
     env:
       CI: '1'
       E2E_ROOMS: '1'
+      E2E_MIXED_AUDIO: '1'
       TURBO_TELEMETRY_DISABLED: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:

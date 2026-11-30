@@ -7,6 +7,7 @@ import {
   roomJoinSchema,
   roomTokenSchema,
   roomViewSchema,
+  roomAudioDiagnosticSchema,
 } from '@meeting-hub/contracts';
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import { workspaceActorOf } from '../../modules/auth';
@@ -54,6 +55,21 @@ export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
   );
   app.post('/v1/meetings/:id/room/end', { config, schema }, (req) =>
     deps.rooms.end(workspaceActorOf(req), req.params.id),
+  );
+  app.post(
+    '/v1/meetings/:id/room/audio-diagnostics',
+    {
+      config,
+      schema: {
+        params: meetingParamsSchema,
+        body: roomAudioDiagnosticSchema,
+        response: { 204: z.null(), ...problems(...WORKSPACE_ERRORS) },
+      },
+    },
+    async (req, reply) => {
+      await deps.rooms.reportAudioDiagnostics(workspaceActorOf(req), req.params.id, req.body);
+      return reply.code(204).send(null);
+    },
   );
   app.get(
     '/v1/meetings/:id/room/chat',

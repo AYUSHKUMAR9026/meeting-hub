@@ -74,6 +74,7 @@ export interface ProcessingDeps {
     maxDurationSeconds: number;
     tmpDir: string;
     maxInputBytes: number;
+    debugKeepAudioMinutes?: number;
   };
   mediaUrlTtlSeconds: number;
   transcriptionStep: StepDefinition;
@@ -102,6 +103,7 @@ export function createProcessing(deps: ProcessingDeps): Processing {
       toolkit: new MediaToolkit(deps.media),
       tmpDir: deps.media.tmpDir,
       maxInputBytes: deps.media.maxInputBytes,
+      debugKeepAudioMinutes: deps.media.debugKeepAudioMinutes,
       queue: deps.mediaQueue,
     }),
     deps.transcriptionStep,

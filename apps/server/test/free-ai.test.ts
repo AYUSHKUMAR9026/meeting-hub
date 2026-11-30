@@ -8,11 +8,13 @@ import {
 import { PermanentError } from '../src/lib/errors';
 import {
   speechRanges,
+  speechTrimPlan,
   originalTime,
   planSpeechChunks,
   windowRms,
   speechChunkArgs,
   speechPcmArgs,
+  debugAudioArgs,
 } from '../src/modules/media';
 import {
   mergeTrackSegments,
@@ -20,7 +22,7 @@ import {
   estimateSpeechSeconds,
   shouldUseMixed,
 } from '../src/modules/transcription/timeline';
-import { glossaryHint } from '../src/modules/transcription/groq';
+import { filterGroqSegments, glossaryHint } from '../src/modules/transcription/groq';
 import {
   extractionSchema,
   guardCitations,
@@ -51,6 +53,31 @@ describe('speech timeline', () => {
     expect(originalTime(ranges, 340, true)).toBe(1190);
     expect(originalTime(ranges, 500)).toBe(4010);
     expect(speechRanges([{ startMs: 0, rms: 0 }], 1000)).toEqual([]);
+  });
+  it('keeps quiet speech and sends nearly empty or pure-noise trims untrimmed', () => {
+    const quiet = Array.from({ length: 50 }, (_, i) => ({
+      startMs: i * 20,
+      rms: i >= 15 && i <= 30 ? 0.004 : 0.0008,
+    }));
+    const quietPlan = speechTrimPlan(quiet, 1000);
+    expect(quietPlan.trimFallback).toBe(false);
+    expect(quietPlan.ranges.length).toBeGreaterThan(0);
+    const noise = Array.from({ length: 50 }, (_, i) => ({ startMs: i * 20, rms: 0.003 }));
+    const noisePlan = speechTrimPlan(noise, 1000);
+    expect(noisePlan.trimFallback).toBe(true);
+    expect(noisePlan.ranges).toEqual([{ startMs: 0, endMs: 1000, trimmedStartMs: 0 }]);
+    expect(speechTrimPlan([{ startMs: 0, rms: 0 }], 1000).ranges).toEqual([]);
+  });
+  it('filters Whisper hallucinations by confidence and known filler', () => {
+    const result = filterGroqSegments([
+      { text: 'valid speech', start: 0, end: 1, no_speech_prob: 0.1, avg_logprob: -0.2 },
+      { text: 'noise', start: 1, end: 2, no_speech_prob: 0.9, avg_logprob: -0.1 },
+      { text: 'uncertain', start: 2, end: 3, no_speech_prob: 0.1, avg_logprob: -1.4 },
+      { text: 'Thank you for watching.', start: 3, end: 4, no_speech_prob: 0.1, avg_logprob: -0.2 },
+    ]);
+    expect(result.rows).toHaveLength(1);
+    expect(result.summary.filteredSegments).toBe(3);
+    expect(result.summary.maxNoSpeechProb).toBe(0.9);
   });
   it('bounds chunks and filter size and carries overlap offsets', () => {
     const chunks = planSpeechChunks([{ startMs: 10000, endMs: 710000, trimmedStartMs: 0 }]);
@@ -133,6 +160,13 @@ describe('speech timeline', () => {
     expect(
       Buffer.byteLength(glossaryHint(Array.from({ length: 100 }, () => 'long glossary term'))),
     ).toBeLessThanOrEqual(224);
+  });
+  it('limits debug audio clips to local input paths and a requested duration', () => {
+    const args = debugAudioArgs('C:/local/input.m4a', 'C:/local/debug.m4a', 30, 2);
+    expect(args).toContain('-protocol_whitelist');
+    expect(args).toContain('30');
+    expect(args).toContain('file:C:/local/debug.m4a');
+    expect(() => debugAudioArgs('input', 'output', 0, 1)).toThrow();
   });
 });
 describe('provider failures', () => {

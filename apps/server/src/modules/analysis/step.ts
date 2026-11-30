@@ -417,6 +417,8 @@ export function analyzeStep({
             provider: usage.provider ?? identity.provider,
             model: usage.model ?? provider.model,
             llmUsed: true,
+            inputTokens: usage.inputTokens,
+            outputTokens: usage.outputTokens,
           };
           await db
             .update(processingSteps)

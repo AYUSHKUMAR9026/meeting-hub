@@ -9,7 +9,21 @@ export const roomViewSchema = z.object({
   canHost: z.boolean(),
   canJoin: z.boolean(),
   recordingStatus: z.enum(['off', 'pending', 'active', 'done', 'failed']),
+  audioDiagnostics: z.record(z.string(), z.unknown()).optional(),
   present: z.array(z.object({ userId: z.uuid(), name: z.string() })),
+});
+
+export const roomAudioDiagnosticSchema = z.object({
+  micPublished: z.boolean(),
+  publishAfterConsentMs: z.number().int().nullable(),
+  consentToPublishMs: z.number().int().nullable(),
+  mutedEvents: z.number().int().nonnegative(),
+  unmutedEvents: z.number().int().nonnegative(),
+  muteEventOffsetsMs: z.array(z.number().int().nonnegative()).max(200),
+  unmuteEventOffsetsMs: z.array(z.number().int().nonnegative()).max(200),
+  peakLevel: z.number().min(0).max(1),
+  meanLevel: z.number().min(0).max(1),
+  selectedDevicePublished: z.boolean().nullable(),
 });
 
 export type RoomView = z.infer<typeof roomViewSchema>;

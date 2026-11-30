@@ -111,6 +111,7 @@ export const configSchema = z
       .string()
       .min(1)
       .default(() => tmpdir()),
+    DEBUG_KEEP_AUDIO_MINUTES: z.coerce.number().int().min(0).max(60).default(0),
     MAX_DURATION_SECONDS: positiveInt.max(24 * 3600).default(3 * 3600),
     MEDIA_URL_TTL_SECONDS: positiveInt
       .min(60)
@@ -182,6 +183,12 @@ export const configSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   })
   .superRefine((c, ctx) => {
+    if (c.NODE_ENV !== 'development' && c.DEBUG_KEEP_AUDIO_MINUTES > 0)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEBUG_KEEP_AUDIO_MINUTES'],
+        message: 'local audio retention is allowed only in development',
+      });
     const selected = [c.LLM_PROVIDER, c.LLM_FALLBACK_PROVIDER, c.TRANSCRIPTION_PROVIDER];
     for (const [provider, key] of [
       ['groq', 'GROQ_API_KEY'],

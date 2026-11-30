@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import {
   eq,
@@ -23,7 +22,7 @@ import {
 } from '../src/modules/analysis';
 import { GroqTranscriptionProvider } from '../src/modules/transcription';
 import type { TranscriptSegment } from '../src/modules/transcription/provider';
-import { withJobDir } from '../src/modules/media';
+import { mixSpeechAudio, prepareSpeechAudio, withJobDir } from '../src/modules/media';
 import { ProcessingTx } from '../src/modules/processing/repository';
 import { generationInfo } from '../src/lib/generation';
 
@@ -207,14 +206,25 @@ it('keeps unavailable historical metrics distinct from measured silence', async 
 it('passes different mocked Groq transcripts through Gemini HTTP to different stored summaries', async () => {
   const limiter = { reserve: () => Promise.resolve(), available: () => Promise.resolve(true) };
   let calls = 0;
-  const groqHttp = vi.fn<typeof fetch>(() =>
-    Promise.resolve(
+  const groqHttp = vi.fn<typeof fetch>((_url, options) => {
+    const form = options?.body as FormData;
+    const audioFile = form.get('file') as Blob;
+    expect(audioFile.size).toBeGreaterThan(100);
+    return Promise.resolve(
       Response.json({
         language: 'en',
-        segments: [{ text: `${calls++ ? 'beta' : 'alpha'} `.repeat(25), start: 0, end: 1 }],
+        segments: [
+          {
+            text: `${calls++ ? 'beta' : 'alpha'} `.repeat(25),
+            start: 0,
+            end: 1,
+            no_speech_prob: 0.1,
+            avg_logprob: -0.2,
+          },
+        ],
       }),
-    ),
-  );
+    );
+  });
   const geminiHttp = vi.fn<typeof fetch>((_url, options) => {
     if (typeof options?.body !== 'string') throw new Error('Expected a JSON request body');
     const body = JSON.parse(options.body) as { contents: { parts: { text: string }[] }[] };
@@ -267,16 +277,20 @@ it('passes different mocked Groq transcripts through Gemini HTTP to different st
     geminiHttp,
   );
   await withJobDir(t.deps.config.MEDIA_TMP_DIR, async (dir) => {
-    const path = join(dir, 'fixture.pcm');
-    await writeFile(path, Buffer.alloc(32000));
-    const audio = {
-      path,
-      durationMs: 1000,
-      ranges: [{ startMs: 0, endMs: 1000, trimmedStartMs: 0 }],
-      frames: [{ startMs: 0, rms: 0.1 }],
+    const fixture = fileURLToPath(
+      new URL('../../web/e2e/fixtures/royalty-free-speech.wav', import.meta.url),
+    );
+    const tools = {
+      ffmpegPath: t.deps.config.FFMPEG_PATH,
+      threads: 1,
+      maxDurationSeconds: 60,
     };
+    const signal = new AbortController().signal;
+    const source = await prepareSpeechAudio(fixture, dir, tools, signal);
+    const audio = await mixSpeechAudio([{ path: source.path, offsetMs: 300 }], dir, tools, signal);
+    expect(audio.sourceVolume?.isSilent).toBe(false);
     const options = {
-      durationMs: 1000,
+      durationMs: audio.durationMs,
       language: null,
       glossary: [],
       signal: new AbortController().signal,

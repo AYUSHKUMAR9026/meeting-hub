@@ -71,6 +71,47 @@ const completedSchema = z.object({
       confidence: z.number().nullable(),
     }),
   ),
+  telemetry: z
+    .object({
+      speechDurationMs: z.number(),
+      speechSecondsSent: z.number(),
+      speechSecondsRemoved: z.number().optional(),
+      trimFallback: z.boolean().optional(),
+      peakRms: z.number().optional(),
+      trackCount: z.number().optional(),
+      groqConfidence: z
+        .object({
+          minNoSpeechProb: z.number().nullable(),
+          maxNoSpeechProb: z.number().nullable(),
+          meanNoSpeechProb: z.number().nullable(),
+          minAvgLogprob: z.number().nullable(),
+          maxAvgLogprob: z.number().nullable(),
+          meanAvgLogprob: z.number().nullable(),
+          filteredSegments: z.number(),
+        })
+        .optional(),
+      trackAudio: z
+        .array(
+          z.object({
+            trackIndex: z.number(),
+            sourceDurationMs: z.number(),
+            sourceSampleRate: z.number().nullable(),
+            sourceChannels: z.number().nullable(),
+            sourceMeanVolumeDb: z.number().nullable(),
+            sourceMaxVolumeDb: z.number().nullable(),
+            sourceIsSilent: z.boolean(),
+            normalizedDurationMs: z.number(),
+            normalizedSampleRate: z.number(),
+            normalizedChannels: z.number(),
+            normalizedMeanVolumeDb: z.number().nullable(),
+            normalizedMaxVolumeDb: z.number().nullable(),
+            normalizedIsSilent: z.boolean(),
+            startOffsetMs: z.number(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
 });
 
 export async function transcribeTracks(
@@ -344,9 +385,17 @@ export async function transcribeTracks(
     if (tracks.length && !fallbackReason) {
       const merged: TrackSegment[] = [];
       let speechSecondsSent = 0;
+      let speechSecondsRemoved = 0;
+      let trimFallback = false;
+      const confidence: NonNullable<
+        NonNullable<CompletedTranscript['telemetry']>['groqConfidence']
+      >[] = [];
       for (const { record, audio, speaker } of prepared) {
         const result = await call(record, audio);
         speechSecondsSent += result.telemetry?.speechSecondsSent ?? 0;
+        speechSecondsRemoved += audio.speechSecondsRemoved ?? 0;
+        trimFallback ||= audio.trimFallback ?? false;
+        if (result.telemetry?.groqConfidence) confidence.push(result.telemetry.groqConfidence);
         const offset = record.startOffsetMs ?? 0;
         for (const segment of result.segments)
           merged.push({
@@ -381,6 +430,45 @@ export async function transcribeTracks(
                     0,
                   ),
                   speechSecondsSent,
+                  speechSecondsRemoved,
+                  trimFallback,
+                  ...(confidence.length
+                    ? {
+                        groqConfidence: {
+                          minNoSpeechProb: finiteMin(confidence.map((c) => c.minNoSpeechProb)),
+                          maxNoSpeechProb: finiteMax(confidence.map((c) => c.maxNoSpeechProb)),
+                          meanNoSpeechProb: finiteMean(confidence.map((c) => c.meanNoSpeechProb)),
+                          minAvgLogprob: finiteMin(confidence.map((c) => c.minAvgLogprob)),
+                          maxAvgLogprob: finiteMax(confidence.map((c) => c.maxAvgLogprob)),
+                          meanAvgLogprob: finiteMean(confidence.map((c) => c.meanAvgLogprob)),
+                          filteredSegments: confidence.reduce((n, c) => n + c.filteredSegments, 0),
+                        },
+                      }
+                    : {}),
+                  trackAudio: prepared.map(({ record, audio }, index) => {
+                    const rms = audio.frames.map((frame) => frame.rms);
+                    const mean = rms.length
+                      ? Math.sqrt(rms.reduce((sum, value) => sum + value * value, 0) / rms.length)
+                      : 0;
+                    const max = rms.reduce((peak, value) => Math.max(peak, value), 0);
+                    const db = (value: number) => (value > 0 ? 20 * Math.log10(value) : null);
+                    return {
+                      trackIndex: index + 1,
+                      sourceDurationMs: record.durationMs ?? audio.durationMs,
+                      sourceSampleRate: record.sampleRate,
+                      sourceChannels: record.channels,
+                      sourceMeanVolumeDb: audio.sourceVolume?.meanVolumeDb ?? null,
+                      sourceMaxVolumeDb: audio.sourceVolume?.maxVolumeDb ?? null,
+                      sourceIsSilent: audio.sourceVolume?.isSilent ?? false,
+                      normalizedDurationMs: audio.durationMs,
+                      normalizedSampleRate: 16000,
+                      normalizedChannels: 1,
+                      normalizedMeanVolumeDb: db(mean),
+                      normalizedMaxVolumeDb: db(max),
+                      normalizedIsSilent: max === 0,
+                      startOffsetMs: record.startOffsetMs ?? 0,
+                    };
+                  }),
                   peakRms: sourcePeakRms,
                   trackCount: prepared.length,
                 },
@@ -405,6 +493,39 @@ export async function transcribeTracks(
     return {
       result: {
         ...result,
+        telemetry: {
+          ...result.telemetry,
+          speechDurationMs:
+            result.telemetry?.speechDurationMs ??
+            audio.ranges.reduce((sum, range) => sum + range.endMs - range.startMs, 0),
+          speechSecondsSent: result.telemetry?.speechSecondsSent ?? 0,
+          speechSecondsRemoved:
+            result.telemetry?.speechSecondsRemoved ?? audio.speechSecondsRemoved ?? 0,
+          trimFallback: result.telemetry?.trimFallback ?? audio.trimFallback ?? false,
+          mixedFallback: Boolean(fallbackReason),
+          trackAudio: prepared.map(({ record, audio }, index) => {
+            const squares = audio.frames.reduce((sum, frame) => sum + frame.rms ** 2, 0);
+            const mean = audio.frames.length ? Math.sqrt(squares / audio.frames.length) : 0;
+            const max = audio.frames.reduce((peak, frame) => Math.max(peak, frame.rms), 0);
+            const db = (value: number) => (value > 0 ? 20 * Math.log10(value) : null);
+            return {
+              trackIndex: index + 1,
+              sourceDurationMs: record.durationMs ?? audio.durationMs,
+              sourceSampleRate: record.sampleRate,
+              sourceChannels: record.channels,
+              sourceMeanVolumeDb: audio.sourceVolume?.meanVolumeDb ?? null,
+              sourceMaxVolumeDb: audio.sourceVolume?.maxVolumeDb ?? null,
+              sourceIsSilent: audio.sourceVolume?.isSilent ?? false,
+              normalizedDurationMs: audio.durationMs,
+              normalizedSampleRate: 16000,
+              normalizedChannels: 1,
+              normalizedMeanVolumeDb: db(mean),
+              normalizedMaxVolumeDb: db(max),
+              normalizedIsSilent: max === 0,
+              startOffsetMs: record.startOffsetMs ?? 0,
+            };
+          }),
+        },
         segments: mergeSegments(result.segments.map((s) => ({ ...s, speaker: 'Speaker' }))),
       },
       speakers: [],
@@ -412,3 +533,17 @@ export async function transcribeTracks(
     };
   });
 }
+
+const finiteValues = (values: (number | null)[]) => values.filter((v): v is number => v !== null);
+const finiteMin = (values: (number | null)[]) => {
+  const v = finiteValues(values);
+  return v.length ? Math.min(...v) : null;
+};
+const finiteMax = (values: (number | null)[]) => {
+  const v = finiteValues(values);
+  return v.length ? Math.max(...v) : null;
+};
+const finiteMean = (values: (number | null)[]) => {
+  const v = finiteValues(values);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};

@@ -131,6 +131,7 @@ export function buildProcessing(
       threads: config.FFMPEG_THREADS,
       maxDurationSeconds: config.MAX_DURATION_SECONDS,
       tmpDir: config.MEDIA_TMP_DIR,
+      debugKeepAudioMinutes: config.DEBUG_KEEP_AUDIO_MINUTES,
       maxInputBytes: config.MAX_UPLOAD_BYTES,
     },
     mediaUrlTtlSeconds: config.MEDIA_URL_TTL_SECONDS,
