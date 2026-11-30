@@ -84,7 +84,7 @@ export function speechRanges(
 export function speechTrimPlan(frames: readonly EnergyFrame[], durationMs: number) {
   let ranges = speechRanges(frames, durationMs);
   const keptMs = ranges.reduce((sum, range) => sum + range.endMs - range.startMs, 0);
-  const trimFallback = keptMs < durationMs * 0.05;
+  const trimFallback = keptMs < durationMs * 0.05 && frames.some((frame) => frame.rms > 0);
   if (trimFallback)
     ranges = durationMs > 0 ? [{ startMs: 0, endMs: durationMs, trimmedStartMs: 0 }] : [];
   return {

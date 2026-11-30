@@ -376,6 +376,25 @@ const ROUTES: Record<string, RouteSpec> = {
       payload: {},
     }),
   },
+  'POST /v1/meetings/:id/room/audio-diagnostics': {
+    access: 'meeting.read',
+    success: 404,
+    request: async (ctx) => ({
+      url: `/v1/meetings/${await insertMeeting(ctx)}/room/audio-diagnostics`,
+      payload: {
+        micPublished: false,
+        publishAfterConsentMs: null,
+        consentToPublishMs: null,
+        mutedEvents: 0,
+        unmutedEvents: 0,
+        muteEventOffsetsMs: [],
+        unmuteEventOffsetsMs: [],
+        peakLevel: 0,
+        meanLevel: 0,
+        selectedDevicePublished: null,
+      },
+    }),
+  },
   'POST /v1/meetings/:id/room/join': {
     access: 'meeting.read',
     success: 409,

@@ -66,6 +66,7 @@ describe('speech timeline', () => {
     const noisePlan = speechTrimPlan(noise, 1000);
     expect(noisePlan.trimFallback).toBe(true);
     expect(noisePlan.ranges).toEqual([{ startMs: 0, endMs: 1000, trimmedStartMs: 0 }]);
+    expect(speechTrimPlan([{ startMs: 0, rms: 0 }], 1000).ranges).toEqual([]);
   });
   it('filters Whisper hallucinations by confidence and known filler', () => {
     const result = filterGroqSegments([
