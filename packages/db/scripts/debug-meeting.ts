@@ -16,15 +16,15 @@ const client = new Client({ connectionString: url });
 try {
   await client.connect();
   const [session, steps, tokens] = await Promise.all([
-    client.query(
+    client.query<{ audio_diagnostics: unknown }>(
       'SELECT audio_diagnostics FROM room_sessions WHERE meeting_id=$1 ORDER BY started_at DESC LIMIT 1',
       [meetingId],
     ),
-    client.query(
+    client.query<{ name: string; status: string; metadata: unknown }>(
       'SELECT s.name, s.status, s.metadata FROM processing_steps s JOIN processing_runs r ON r.id=s.run_id WHERE r.meeting_id=$1 ORDER BY r.created_at DESC, s.position',
       [meetingId],
     ),
-    client.query(
+    client.query<{ input_tokens: number | null; output_tokens: number | null; model: string }>(
       'SELECT input_tokens, output_tokens, model FROM meeting_documents WHERE meeting_id=$1 AND is_current=true ORDER BY created_at DESC LIMIT 1',
       [meetingId],
     ),

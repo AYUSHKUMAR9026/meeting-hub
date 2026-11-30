@@ -237,7 +237,7 @@ export class RoomService {
     await this.mergeAudioDiagnostics(session.id, (current) => ({
       ...current,
       browser: {
-        ...((current.browser as Record<string, unknown> | undefined) ?? {}),
+        ...(current.browser ?? {}),
         [attendance.id]: { ...input, observedAt: new Date().toISOString() },
       },
     }));
@@ -257,7 +257,7 @@ export class RoomService {
       await tx
         .update(roomSessions)
         .set({
-          audioDiagnostics: update(session.audioDiagnostics as Record<string, unknown>),
+          audioDiagnostics: update(session.audioDiagnostics),
         })
         .where(eq(roomSessions.id, sessionId));
     });
@@ -412,7 +412,7 @@ export class RoomService {
       await this.mergeAudioDiagnostics(session.id, (current) => ({
         ...current,
         egress: {
-          ...((current.egress as Record<string, unknown> | undefined) ?? {}),
+          ...(current.egress ?? {}),
           [record.id]: {
             sourceId: sourceKey,
             status: 'failed',
