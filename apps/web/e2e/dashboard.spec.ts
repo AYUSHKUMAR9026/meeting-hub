@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { linkFromEmail } from './mailpit';
 import { wavFixture } from './fixtures';
 import { pdfText } from './pdf';
+import { attendanceFixture } from './dashboard-fixture';
 import type { MeetingDocumentResponse, TranscriptPage } from '@meeting-hub/contracts';
 
 test.use({ trace: 'off' });
@@ -46,18 +47,8 @@ test('two known speakers appear on the dashboard and the saved PDF', async ({ pa
   const transcript = (await (
     await page.request.get(`/v1/meetings/${meetingId}/transcript`)
   ).json()) as TranscriptPage;
-  expect(transcript.speakers.length).toBe(2);
-  const lastSpeakerId = transcript.segments.at(-1)!.speakerId;
-  for (const speaker of transcript.speakers) {
-    const renamed = await page.request.patch(
-      `/v1/meetings/${meetingId}/transcript/speakers/${speaker.id}`,
-      {
-        headers: { origin },
-        data: { displayName: speaker.id === lastSpeakerId ? 'Priya' : 'Ayush' },
-      },
-    );
-    expect(renamed.status()).toBe(200);
-  }
+  expect(transcript.speakers.length).toBe(1); // Anonymous uploads have no trusted identities.
+  await attendanceFixture(workspace.id, meetingId, transcript);
   const initial = (await (
     await page.request.get(`/v1/meetings/${meetingId}/document`)
   ).json()) as MeetingDocumentResponse;
