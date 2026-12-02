@@ -27,11 +27,12 @@ try {
   await runMigrations(url.toString());
   const exitCode = await new Promise<number>((resolve, reject) => {
     const pnpm = process.env.npm_execpath!;
-    const executable = pnpm.endsWith('.exe') ? pnpm : process.execPath;
+    const isJavaScript = /\.(?:c|m)?js$/i.test(pnpm);
+    const executable = isJavaScript ? process.execPath : pnpm;
     const child = spawn(
       executable,
       [
-        ...(pnpm.endsWith('.exe') ? [] : [pnpm]),
+        ...(isJavaScript ? [pnpm] : []),
         '--filter',
         '@meeting-hub/web',
         'exec',

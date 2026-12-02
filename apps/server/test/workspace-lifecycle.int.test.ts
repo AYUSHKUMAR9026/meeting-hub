@@ -115,7 +115,14 @@ describe('workspace lifecycle safeguards', () => {
     const seed = () =>
       new Promise<number | null>((resolve, reject) => {
         const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts'], {
-          env: { ...process.env, ...testEnv({ NODE_ENV: 'development' }) },
+          env: {
+            ...process.env,
+            ...testEnv({
+              NODE_ENV: 'development',
+              TRANSCRIPTION_PROVIDER: 'fake',
+              LLM_PROVIDER: 'fake',
+            }),
+          },
           stdio: 'ignore',
           windowsHide: true,
         });
