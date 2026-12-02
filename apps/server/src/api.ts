@@ -3,10 +3,12 @@ import { closeApiDeps, createApiDeps } from './deps';
 import { loadConfigOrExit } from './lib/config';
 import { createLogger } from './lib/logger';
 import { activeProviders } from './lib/generation';
+import { emailTransportStartupLine } from './lib/mailer';
 import { registerShutdown } from './lib/shutdown';
 
 const config = loadConfigOrExit();
 const logger = createLogger(config, { process: 'api' });
+logger.info({}, emailTransportStartupLine(config));
 const providers = activeProviders(config);
 logger.info(
   providers,

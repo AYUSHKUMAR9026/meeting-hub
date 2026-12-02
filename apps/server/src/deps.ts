@@ -12,7 +12,7 @@ import { GroqTranscriptionProvider } from './modules/transcription';
 import type { Config } from './lib/config';
 import { createDatabase, type DbClient } from './lib/db';
 import type { Logger } from './lib/logger';
-import { type Mailer, createMailer } from './lib/mailer';
+import { type Mailer, activeEmailTransport, createMailer } from './lib/mailer';
 import { createRedis, type Redis } from './lib/redis';
 import { createS3Client } from './lib/s3';
 import { analyzeStep, DocumentService, type LlmProvider } from './modules/analysis';
@@ -264,6 +264,7 @@ export function createApiDeps(
     flags,
     aiProviders,
     mailer,
+    emailTransport: activeEmailTransport(config),
     webOrigin: config.PUBLIC_WEB_URL ?? config.WEB_ORIGIN,
   });
   const processing = buildProcessing(config, {

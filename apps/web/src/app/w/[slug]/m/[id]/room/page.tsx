@@ -10,7 +10,7 @@ import { useCurrentUser } from '@/components/app/workspace-context';
 import { RoomExtras } from '@/components/meetings/room-extras';
 import { AiDisclosure } from '@/components/meetings/ai-disclosure';
 import { handleRoomChannelLogging } from '@/lib/room-logging';
-import { SafeVideoConference } from '@/components/meetings/safe-video-conference';
+import { FullPageVideoConference } from '@/components/meetings/full-page-video-conference';
 import { MicInputMeter } from '@/components/meetings/mic-input-meter';
 
 export default function RoomPage() {
@@ -64,6 +64,7 @@ export default function RoomPage() {
     return () => clearInterval(timer);
   }, [id, back]);
   const connect = async (local: LocalUserChoices) => {
+    setError('');
     const r = await api.POST('/v1/meetings/{id}/room/join', {
       params: { path: { id } },
       body: { consentAcknowledged: ack },
@@ -72,6 +73,10 @@ export default function RoomPage() {
       setChoices(local);
       setJoin(r.data);
     } else setError(problemMessage(r.error));
+  };
+  const retryRoom = () => {
+    setError('');
+    setJoin(undefined);
   };
   return (
     <main className="grid gap-4">
@@ -82,7 +87,12 @@ export default function RoomPage() {
           ? 'Audio tracks are temporary input for the decision PDF and are deleted after transcription.'
           : 'Recording is off for this meeting.'}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          <p>{actionableRoomError(error)}</p>
+          <Button onClick={retryRoom}>Retry</Button>
+        </div>
+      )}
       {!join ? (
         <>
           <label>
@@ -102,7 +112,7 @@ export default function RoomPage() {
               <PreJoin
                 defaults={{ username: currentUser.name, audioEnabled: true, videoEnabled: true }}
                 onSubmit={(local) => void connect(local).catch((e) => setError(problemMessage(e)))}
-                onError={(e) => setError(e.message)}
+                onError={(e) => setError(mediaPermissionMessage(e))}
               />
             </>
           )}
@@ -115,7 +125,7 @@ export default function RoomPage() {
           connect
           audio={choices?.audioEnabled}
           video={choices?.videoEnabled}
-          onError={(e) => setError(e.message)}
+          onError={(e) => setError(mediaPermissionMessage(e))}
           onDisconnected={(reason) => {
             if (reason === DisconnectReason.PARTICIPANT_REMOVED) {
               setError('The host removed you from this meeting.');
@@ -123,14 +133,14 @@ export default function RoomPage() {
             } else back();
           }}
           data-lk-theme="default"
-          style={{ height: '75vh', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)' }}
+          style={{ height: '75vh', minHeight: '28rem', display: 'grid' }}
         >
           <RoomExtras
             meetingId={id}
             audioDeviceId={choices?.audioDeviceId}
             consentAtMs={consentAtMs}
           />
-          <SafeVideoConference />
+          <FullPageVideoConference recording={recording} onLeave={back} />
         </LiveKitRoom>
       )}
       {host && join && (
@@ -149,4 +159,23 @@ export default function RoomPage() {
       )}
     </main>
   );
+}
+
+function mediaPermissionMessage(error: unknown) {
+  const name = error instanceof DOMException ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+    return 'Camera or microphone access is blocked. Allow access for this site in your browser settings, then retry.';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError')
+    return 'No camera or microphone was found. Connect a device and retry.';
+  if (name === 'NotReadableError' || name === 'TrackStartError')
+    return 'The camera or microphone is in use by another app. Close that app and retry.';
+  return error instanceof Error && error.message
+    ? `Could not connect to the room: ${error.message}`
+    : 'Could not connect to the room. Check your connection and retry.';
+}
+
+function actionableRoomError(message: string) {
+  if (message === 'Something went wrong')
+    return 'Could not load or join the room. Check your connection and meeting access, then retry.';
+  return message;
 }

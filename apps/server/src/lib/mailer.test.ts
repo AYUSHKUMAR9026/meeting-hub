@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   activeEmailTransport,
   createMailer,
+  emailTransportStartupLine,
   SmtpMailer,
   recordEmailFailure,
   withEmailDelivery,
@@ -71,5 +72,29 @@ describe('email delivery', () => {
   it('defaults to Mailpit without a remote SMTP host', () => {
     expect(activeEmailTransport({})).toBe('mailpit');
     expect(activeEmailTransport({ SMTP_HOST: 'smtp.gmail.com' })).toBe('smtp');
+    expect(activeEmailTransport({ SMTP_HOST: 'localhost' })).toBe('smtp');
+    expect(activeEmailTransport({ SMTP_HOST: 'smtp.gmail.com', EMAIL_TRANSPORT: 'mailpit' })).toBe(
+      'mailpit',
+    );
+  });
+  it('reports the selected transport without exposing authentication settings', () => {
+    const line = emailTransportStartupLine({
+      ...config,
+      EMAIL_TRANSPORT: 'smtp',
+      SMTP_HOST: 'smtp.gmail.com',
+    });
+    expect(line).toContain('email transport: smtp (smtp.gmail.com:465, from test@example.test)');
+    expect(line).not.toContain('private-');
+  });
+  it('does not fall back to Mailpit when SMTP send fails', async () => {
+    const sendMail = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('private detail'), { code: 'ECONNREFUSED' }));
+    const mailer = new SmtpMailer(
+      { ...config, EMAIL_TRANSPORT: 'smtp', SMTP_HOST: 'smtp.gmail.com' },
+      { sendMail } as unknown as Transporter,
+    );
+    await expect(mailer.send(message)).rejects.toMatchObject({ code: 'EMAIL_SEND_FAILED' });
+    expect(sendMail).toHaveBeenCalledTimes(1);
   });
 });

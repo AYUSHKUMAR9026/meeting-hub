@@ -86,10 +86,30 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     for (const page of [host, guest]) {
       await page.getByRole('checkbox', { name: 'I acknowledge' }).check();
       await page.getByRole('button', { name: 'Join Room', exact: true }).click();
-      await expect(page.locator('.lk-video-conference')).toBeVisible();
+      await expect(page.getByTestId('room-fullscreen-container')).toBeVisible();
     }
-    await expect(host.locator('.lk-participant-tile')).toHaveCount(2);
-    await expect(host.locator('.lk-participant-tile[data-lk-audio-muted="false"]')).toHaveCount(2);
+    await expect(host.getByTestId('participant-tile')).toHaveCount(2);
+    await host.getByRole('button', { name: 'Expand Room Host to full screen' }).click();
+    await expect(host.getByTestId('room-fullscreen-container')).toHaveAttribute(
+      'data-fullscreen',
+      'true',
+    );
+    const viewport = host.viewportSize()!;
+    await expect
+      .poll(async () => {
+        const box = await host.getByTestId('room-fullscreen-container').boundingBox();
+        return Boolean(
+          box &&
+          Math.abs(box.width - viewport.width) < 2 &&
+          Math.abs(box.height - viewport.height) < 2,
+        );
+      })
+      .toBe(true);
+    await host.keyboard.press('Escape');
+    await expect(host.getByTestId('room-fullscreen-container')).toHaveAttribute(
+      'data-fullscreen',
+      'false',
+    );
     await expect
       .poll(
         async () => {

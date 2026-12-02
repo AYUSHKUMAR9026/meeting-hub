@@ -8251,6 +8251,8 @@ export interface components {
             email: string;
             role: components["schemas"]["WorkspaceRoleInput"];
             status: string;
+            /** @enum {string} */
+            deliveryStatus: "smtp" | "mailpit" | "not_sent" | "unknown";
             /** Format: date-time */
             expiresAt: string;
             /** Format: date-time */
@@ -9326,6 +9328,8 @@ export interface components {
             email: string;
             role: components["schemas"]["WorkspaceRole"];
             status: string;
+            /** @enum {string} */
+            deliveryStatus: "smtp" | "mailpit" | "not_sent" | "unknown";
             /** Format: date-time */
             expiresAt: string;
             /** Format: date-time */

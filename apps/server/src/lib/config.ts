@@ -190,6 +190,12 @@ export const configSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   })
   .superRefine((c, ctx) => {
+    if (c.EMAIL_TRANSPORT === 'smtp' && !c.SMTP_HOST)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_HOST'],
+        message: 'SMTP_HOST is required when EMAIL_TRANSPORT=smtp',
+      });
     if (
       c.NODE_ENV === 'production' &&
       (c.EMAIL_TRANSPORT === 'mailpit' ||

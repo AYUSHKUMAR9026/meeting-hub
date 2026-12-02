@@ -53,6 +53,7 @@ export interface InvitationView {
   expiresAt: Date;
   createdAt: Date;
   inviterId: string;
+  deliveryStatus: 'smtp' | 'mailpit' | 'not_sent' | 'unknown';
 }
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
@@ -304,7 +305,19 @@ export class WorkspaceRepository {
         expiresAt: r.expiresAt,
         createdAt: r.createdAt,
         inviterId: r.inviterId,
+        deliveryStatus: r.deliveryStatus as InvitationView['deliveryStatus'],
       }));
+  }
+
+  async setInvitationDeliveryStatus(
+    workspaceId: string,
+    invitationId: string,
+    deliveryStatus: InvitationView['deliveryStatus'],
+  ) {
+    await this.db
+      .update(invitation)
+      .set({ deliveryStatus })
+      .where(and(eq(invitation.organizationId, workspaceId), eq(invitation.id, invitationId)));
   }
 
   async findInvitation(workspaceId: string, invitationId: string) {

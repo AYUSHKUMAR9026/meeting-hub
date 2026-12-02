@@ -34,6 +34,9 @@ See [ADR 0011](docs/adr/0011-pdf-and-flow.md) for the authoritative storage and 
    project, and starts web/API/worker. All product flags are enabled without manual flag editing.
    Local fake AI needs no keys and makes no external AI requests. LiveKit runs real browser rooms.
    For real AI, configure the keys in `.env.local` and use `pnpm dev:full` without `--fake`.
+   `.env.local` takes precedence over the launcher's Mailpit port defaults. Mailpit is selected
+   only when `SMTP_HOST` is unset or `EMAIL_TRANSPORT=mailpit`; set Gmail's SMTP host, port,
+   secure mode, user, app password and sender in `.env.local` for external delivery.
    Allow about a minute for the initial container health checks.
 
 2. Open <http://localhost:3000/sign-in>. Demo accounts are `owner@meeting-hub.local`,
@@ -386,8 +389,11 @@ the generated PDF.
 
 Keep SMTP credentials only in ignored `.env.local`; never commit them. Use the Gmail
 settings in `.env.local.example` with a Google app password, then run
-`pnpm email:test person@example.com`. Pending invitations have a **Resend invitation**
-button; resending replaces the link, including invitations previously delivered to Mailpit.
+`pnpm email:test person@example.com`. It verifies SMTP before sending and prints only a
+sanitized result. The API and worker report the selected transport at startup without credentials.
+Pending invitations show whether they were sent through SMTP, captured by local Mailpit (not
+delivered to a real inbox), or not sent. **Resend invitation** uses the current transport and
+replaces the link.
 Automated tests use a memory or mocked transport and CI cannot send real SMTP email.
 Production requires SMTP; `mailpit` and `log` are development only.
 

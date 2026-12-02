@@ -105,12 +105,15 @@ export class MemoryMailer implements Mailer {
 }
 
 export function activeEmailTransport(config: Pick<Config, 'EMAIL_TRANSPORT' | 'SMTP_HOST'>) {
-  return (
-    config.EMAIL_TRANSPORT ??
-    (config.SMTP_HOST && !['localhost', '127.0.0.1'].includes(config.SMTP_HOST)
-      ? 'smtp'
-      : 'mailpit')
-  );
+  return config.EMAIL_TRANSPORT ?? (config.SMTP_HOST ? 'smtp' : 'mailpit');
+}
+
+export function emailTransportStartupLine(
+  config: Pick<Config, 'EMAIL_TRANSPORT' | 'SMTP_HOST' | 'SMTP_PORT' | 'EMAIL_FROM' | 'MAIL_FROM'>,
+) {
+  const transport = activeEmailTransport(config);
+  const host = transport === 'mailpit' ? '127.0.0.1' : config.SMTP_HOST;
+  return `email transport: ${transport} (${host}:${config.SMTP_PORT}, from ${config.EMAIL_FROM ?? config.MAIL_FROM})`;
 }
 
 export function emailError(err: unknown) {
