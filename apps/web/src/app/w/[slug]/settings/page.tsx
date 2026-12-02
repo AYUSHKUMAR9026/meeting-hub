@@ -1,5 +1,6 @@
 'use client';
 
+import { DeleteWorkspace } from '@/components/app/delete-workspace';
 import { CategorySettings } from '@/components/meetings/category-settings';
 import { ContentPurge } from '@/components/meetings/content-purge';
 import { normalizeTimezone } from '@meeting-hub/contracts';
@@ -177,6 +178,7 @@ export default function GeneralSettingsPage() {
             </Button>
           )}
         </form>
+        <DeleteWorkspace />
       </CardContent>
     </Card>
   );

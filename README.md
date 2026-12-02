@@ -100,6 +100,7 @@ infrastructure health.
 | Command                                         | What it does                                                         |
 | ----------------------------------------------- | -------------------------------------------------------------------- |
 | `pnpm dev:full`                                 | Full enabled stack, migrations and demo seed                         |
+| `pnpm workspaces:duplicates`                    | Read-only duplicate workspace report                                 |
 | `pnpm db:seed`                                  | Idempotent local demo seed                                           |
 | `pnpm dev`                                      | Web, API and worker with hot reload                                  |
 | `pnpm build`                                    | Production builds (server bundle, Next.js standalone)                |
@@ -303,7 +304,7 @@ See [ADR 0008](docs/adr/0008-live-meeting-rooms.md) for consent, storage and net
 
 Room owners and workspace admins can open **Audio diagnostics** on the meeting page for content-free capture and processing metrics. `pnpm debug:meeting <meetingId>` prints the same metadata without transcript or audio content. For local debugging only, `DEBUG_KEEP_AUDIO_MINUTES=N` retains the first N minutes of each normalized track under `MEDIA_TMP_DIR`; it defaults to `0`, expires after N minutes, and is accepted only with `NODE_ENV=development`. Keep this local flag off outside an intentional debugging session.
 
-Run the optional real-media browser test with `E2E_ROOMS=1 pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts`.
+Run the optional real-media browser test with `E2E_ROOMS=1 pnpm test:e2e e2e/rooms.spec.ts`.
 The manually dispatched LiveKit room browser workflow runs it with Chromium fake devices against real LiveKit and Egress.
 
 ## Free hosted AI and named speakers (Phase 9)
@@ -375,12 +376,11 @@ reject it with 401. Host `/ready` and container health alone cannot detect broke
 Per-track recording starts on signed microphone `track_published` events; if these never
 arrive, no Egress job, audio upload, transcription, analysis or PDF can be created.
 
-The optional two-browser room smoke test can use the running Groq/Gemini stack with
-`E2E_ROOMS=1 E2E_REUSE_FULL=1 E2E_LIVE_AI=1 E2E_AUDIO_FILE=<absolute-speech.wav>` and
-`pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts`. Set these environment
-variables using your shell's syntax. This sends the fixture audio to the configured AI
-providers. The test checks recording becomes active before ending the room and downloads
-the generated PDF. Without `E2E_LIVE_AI`, the managed test stack uses fake AI providers.
+The two-browser room smoke test uses the managed stack and a disposable database. Set
+`E2E_ROOMS=1 E2E_AUDIO_FILE=<absolute-speech.wav>` and run `pnpm test:e2e e2e/rooms.spec.ts`.
+Use your shell's environment-variable syntax. The managed stack uses fake AI providers and
+local LiveKit. The test checks recording becomes active before ending the room and downloads
+the generated PDF.
 
 ### Gmail and testing with a second person
 
@@ -400,3 +400,24 @@ production uses Secure cookies and HTTPS. Do not widen cookie domains or disable
 SameSite. This is a temporary development test, not a deployment.
 LiveKit media may also need its public URL and reachable media ports configured;
 tunnelling the web app alone does not expose LiveKit media.
+
+### Workspace names and duplicate cleanup
+
+Workspace names are unique within each user's memberships after trimming, collapsing whitespace
+and ignoring case. Creation and rename serialize their check and writes in one database transaction.
+Creation accepts an `Idempotency-Key`; the browser retains one key for retries of each form view.
+Onboarding returns an existing workspace. Use **Create workspace** in the switcher to create another.
+
+`pnpm workspaces:duplicates` reports duplicate groups without changing anything. The output includes
+member, meeting and PDF counts, creation times, emptiness and deletion eligibility, without identities.
+`pnpm workspaces:duplicates --delete-empty` is also a dry run. Applying requires both
+`--delete-empty --yes`; `--dry-run` overrides `--yes`. Cleanup rechecks eligibility under a transaction
+lock, keeps the oldest workspace, and refuses any workspace with meetings or other members.
+Owners may instead delete a workspace in Settings by typing its exact name. Deletion stops room
+recording and processing, aborts uploads, removes storage and cascades data, retaining an audit entry.
+Maintenance sweeps storage again for late writes from cancelled workers or previously issued URLs.
+
+Browser tests run through `pnpm test:e2e [spec]`, which creates and drops a disposable PostgreSQL
+database and uses an isolated queue prefix. The database role needs CREATE DATABASE permission.
+Do not invoke Playwright tests directly or use `E2E_REUSE_FULL=1`. When development servers are
+running, select free ports with `E2E_BASE_URL` and `E2E_API_PORT`; tests use `.next-e2e` for web output.

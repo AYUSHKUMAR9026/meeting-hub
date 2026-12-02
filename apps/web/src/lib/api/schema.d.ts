@@ -295,7 +295,9 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    "idempotency-key"?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -453,7 +455,87 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** Permanently delete a workspace and all its data */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        confirmation: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description No content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** Rename a workspace or change its settings */
@@ -510,6 +592,15 @@ export interface paths {
                 };
                 /** @description Default Response */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7781,6 +7872,8 @@ export interface components {
             code: string;
             detail?: string;
             instance?: string;
+            /** @description Link to an existing workspace */
+            workspaceUrl?: string;
             requestId?: string;
             /** @description Field-level validation errors */
             errors?: {
@@ -8117,6 +8210,8 @@ export interface components {
             slug?: string;
             /** @description IANA time zone */
             timezone?: string;
+            /** @description Return an existing workspace instead of creating another during onboarding */
+            onboarding?: boolean;
         };
         UpdateWorkspaceRequestInput: {
             name?: string;
@@ -8852,6 +8947,8 @@ export interface components {
             code: string;
             detail?: string;
             instance?: string;
+            /** @description Link to an existing workspace */
+            workspaceUrl?: string;
             requestId?: string;
             /** @description Field-level validation errors */
             errors?: {
@@ -9188,6 +9285,8 @@ export interface components {
             slug?: string;
             /** @description IANA time zone */
             timezone?: string;
+            /** @description Return an existing workspace instead of creating another during onboarding */
+            onboarding?: boolean;
         };
         UpdateWorkspaceRequest: {
             name?: string;

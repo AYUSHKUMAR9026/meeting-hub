@@ -10,6 +10,12 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const localEnv = fileURLToPath(new URL('../../.env.local', import.meta.url));
 if (existsSync(localEnv)) process.loadEnvFile(localEnv);
+if (
+  !process.env.E2E_DATABASE_URL ||
+  process.env.E2E_DATABASE_URL !== process.env.DATABASE_URL ||
+  !new URL(process.env.E2E_DATABASE_URL).pathname.startsWith('/meeting_hub_e2e_')
+)
+  throw new Error('Run pnpm test:e2e to provision a disposable E2E database.');
 const reuseFull = process.env.E2E_REUSE_FULL === '1';
 const isCI = Boolean(process.env.CI);
 if (
@@ -25,6 +31,8 @@ const repoRoot = '../..';
 const testBase = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 const testApiPort = process.env.E2E_API_PORT ?? '4000';
 const transcriptionEnv = {
+  DATABASE_URL: process.env.E2E_DATABASE_URL,
+  QUEUE_PREFIX: process.env.QUEUE_PREFIX ?? 'meeting-hub-e2e',
   API_PORT: testApiPort,
   WEB_ORIGIN: testBase,
   BETTER_AUTH_URL: testBase,
@@ -99,7 +107,7 @@ export default defineConfig({
           command: isCI
             ? 'pnpm --filter @meeting-hub/web build && pnpm --filter @meeting-hub/web start'
             : `pnpm --filter @meeting-hub/web exec next dev --port ${new URL(testBase).port || '3000'}`,
-          env: { API_INTERNAL_URL: `http://localhost:${testApiPort}` },
+          env: { API_INTERNAL_URL: `http://localhost:${testApiPort}`, E2E_DIST_DIR: '.next-e2e' },
           cwd: repoRoot,
           url: `${testBase}/sign-in`,
           reuseExistingServer: !isCI,

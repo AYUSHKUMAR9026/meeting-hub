@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   unique,
   uniqueIndex,
@@ -102,3 +103,18 @@ export type PersonRow = typeof people.$inferSelect;
 export type NewPerson = typeof people.$inferInsert;
 export type AuditLogRow = typeof auditLogs.$inferSelect;
 export type NewAuditLog = typeof auditLogs.$inferInsert;
+
+/** Durable per-user creation keys; preserve workspace IDs after deletion to prevent replay. */
+export const workspaceCreationKeys = pgTable(
+  'workspace_creation_keys',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    keyHash: text('key_hash').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    workspaceId: uuid('workspace_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.keyHash] })],
+);

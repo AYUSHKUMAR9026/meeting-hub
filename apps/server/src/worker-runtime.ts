@@ -1,3 +1,4 @@
+import { sweepDeletedWorkspaceStorage } from './modules/workspaces';
 import { ResultService, resultOutboxHandler } from './modules/results';
 /**
  * The worker process, composed (ADR 0004): maintenance jobs, the processing step workers, the
@@ -8,7 +9,7 @@ import { RoomService } from './modules/rooms';
 import { ProgressService, progressOutboxHandler } from './modules/progress';
 import { type MaintenanceRuntime, startMaintenance } from './jobs/maintenance';
 import { type ProcessingWorkers, startProcessingWorkers } from './jobs/processing';
-import { DEFAULT_QUEUE_PREFIX, QUEUE_NAMES, type StalledJobSettings } from './jobs/queues';
+import { QUEUE_NAMES, type StalledJobSettings } from './jobs/queues';
 import { type BullStepQueue, createStepQueue } from './jobs/step-queue';
 import type { Config } from './lib/config';
 import { activeProviders } from './lib/generation';
@@ -59,7 +60,7 @@ export async function startWorkerRuntime(
   logger: Logger,
   options: WorkerRuntimeOptions = {},
 ): Promise<WorkerRuntime> {
-  const prefix = options.queuePrefix ?? DEFAULT_QUEUE_PREFIX;
+  const prefix = options.queuePrefix ?? config.QUEUE_PREFIX;
   const db = createDatabase(config, 'meeting-hub-worker');
   const redis = createRedis(config.REDIS_URL, 'meeting-hub-worker');
   redis.on('error', (err) => logger.warn({ err }, 'redis connection error'));
@@ -181,6 +182,7 @@ export async function startWorkerRuntime(
         meetings,
         sweeper: processing.sweeper,
         results,
+        workspaces: { sweep: () => sweepDeletedWorkspaceStorage(db.db, storage) },
         rooms,
         progress: new ProgressService(db.db),
         sweepIntervalMs: config.PROCESSING_SWEEP_INTERVAL_MS,

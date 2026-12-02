@@ -73,6 +73,7 @@ export const workspaceRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
       schema: {
         tags: ['workspaces'],
         summary: 'Create a workspace (the caller becomes its owner)',
+        headers: z.object({ 'idempotency-key': z.string().trim().min(1).max(200).optional() }),
         body: createWorkspaceRequestSchema,
         response: { 201: workspaceSchema, ...problems(400, 409, ...SESSION_ERRORS) },
       },
@@ -106,11 +107,29 @@ export const workspaceRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
         summary: 'Rename a workspace or change its settings',
         params: workspaceParamsSchema,
         body: updateWorkspaceRequestSchema,
-        response: { 200: workspaceSchema, ...problems(...WORKSPACE_ERRORS) },
+        response: { 200: workspaceSchema, ...problems(409, ...WORKSPACE_ERRORS) },
       },
     },
     async (req) =>
       toWorkspace(await workspaces.update(workspaceActorOf(req), req.body, callerOf(req))),
+  );
+
+  app.delete(
+    '/v1/workspaces/:wid',
+    {
+      config: { access: { kind: 'workspace', action: 'workspace.delete' } },
+      schema: {
+        tags: ['workspaces'],
+        summary: 'Permanently delete a workspace and all its data',
+        params: workspaceParamsSchema,
+        body: z.object({ confirmation: z.string().min(1).max(80) }),
+        response: { ...noContent, ...problems(400, ...WORKSPACE_ERRORS) },
+      },
+    },
+    async (req, reply) => {
+      await workspaces.delete(workspaceActorOf(req), req.body.confirmation);
+      return reply.status(204).send(null);
+    },
   );
 
   // --- members ----------------------------------------------------------------------------------

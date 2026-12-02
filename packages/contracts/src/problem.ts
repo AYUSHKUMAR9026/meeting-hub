@@ -12,6 +12,7 @@ export const problemSchema = z
     code: z.string().describe('Stable machine-readable error code, e.g. VALIDATION_FAILED'),
     detail: z.string().optional(),
     instance: z.string().optional(),
+    workspaceUrl: z.string().optional().describe('Link to an existing workspace'),
     requestId: z.string().optional(),
     errors: z
       .array(z.object({ path: z.string(), message: z.string() }))

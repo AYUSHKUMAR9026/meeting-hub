@@ -56,7 +56,10 @@ try {
     await deps.workspaces.create(
       owner,
       { name: 'Demo project', slug: 'demo-project', timezone: 'Asia/Kolkata' },
-      { headers: new Headers({ cookie: cookies }), origin: {} },
+      {
+        headers: new Headers({ cookie: cookies, 'Idempotency-Key': 'seed-demo-project-v1' }),
+        origin: {},
+      },
     );
     [project] = await deps.db.db
       .select()
