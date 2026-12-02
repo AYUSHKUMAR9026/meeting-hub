@@ -31,6 +31,7 @@ export interface MaintenanceDeps {
   sweeper: ProcessingSweeper;
   sweepIntervalMs: number;
   results?: { sweep(): Promise<unknown> };
+  workspaces?: { sweep(): Promise<void> };
   rooms?: { sweep(): Promise<void> };
   progress?: { sweep(flags: FeatureFlagService): Promise<void> };
   /** BullMQ key prefix (tests isolate queues with their own). */
@@ -77,6 +78,7 @@ export async function startMaintenance(deps: MaintenanceDeps): Promise<Maintenan
         if (result.enqueued || result.timedOut)
           logger.warn(result, 'processing sweep repaired runs');
         await deps.results?.sweep();
+        await deps.workspaces?.sweep();
         await deps.rooms?.sweep();
         return result;
       }

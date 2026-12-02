@@ -1,3 +1,6 @@
+import type { Database } from '../../lib/db';
+import type { ObjectStorage } from '../media';
+import { createWorkspaceAtomic, renameWorkspace, deleteWorkspace } from './lifecycle';
 import { type Mailer, withEmailDelivery } from '../../lib/mailer';
 import { randomBytes } from 'node:crypto';
 
@@ -17,10 +20,10 @@ import {
 } from '../auth';
 import type { PeopleService } from '../people';
 import { clientVisibleFlags, type FeatureFlagService } from '../platform';
+import { WorkspaceRepository } from './workspace-repository';
 import type {
   InvitationView,
   MemberView,
-  WorkspaceRepository,
   WorkspaceSettings,
   WorkspaceSummary,
 } from './workspace-repository';
@@ -75,13 +78,15 @@ export const isValidSlug = (slug: string) =>
 const notFound = () => new NotFoundError('Workspace not found');
 
 /**
- * Workspace use cases. Better Auth's organization plugin does the membership writes; this service
- * runs our rules first (authorize + role rules), then the side effects Better Auth doesn't know
- * about: settings, people directory and audit log.
+ * Workspace use cases. Creation and rename use one database transaction for name checks and writes.
+ * Better Auth manages invitation and membership changes after our authorization checks.
  */
 export class WorkspaceService {
   constructor(
     private readonly deps: {
+      db: Database;
+      storage: ObjectStorage;
+      beforeDeleteMeeting?: (meetingId: string) => Promise<void>;
       mailer?: Mailer;
       webOrigin?: string;
       auth: Auth;
@@ -104,30 +109,38 @@ export class WorkspaceService {
 
   async create(
     user: CurrentUser,
-    input: { name: string; slug?: string | undefined; timezone?: string | undefined },
+    input: {
+      name: string;
+      slug?: string | undefined;
+      timezone?: string | undefined;
+      onboarding?: boolean | undefined;
+    },
     caller: CallerContext,
   ): Promise<WorkspaceView> {
-    const { auth, repo, people, audit } = this.deps;
-    const slug = await this.pickSlug(input.name, input.slug);
-    const created = await callAuth(() =>
-      auth.api.createOrganization({
-        body: { name: input.name, slug, keepCurrentActiveOrganization: true },
-        headers: caller.headers,
-      }),
+    const result = await createWorkspaceAtomic(
+      this.deps.db,
+      user,
+      input,
+      caller.headers.get('idempotency-key') ?? undefined,
+      (tx) => this.pickSlug(input.name, input.slug, new WorkspaceRepository(tx)),
     );
-    if (!created) throw new Error('Better Auth returned no workspace');
-
-    await repo.ensureSettings(created.id, input.timezone ? { timezone: input.timezone } : {});
-    await people.ensureForMember(created.id, user);
-    await audit.record({
-      action: 'workspace.created',
-      workspaceId: created.id,
-      actorUserId: user.id,
-      target: { type: 'workspace', id: created.id },
-      metadata: { name: input.name, slug },
-      origin: caller.origin,
+    return this.get({
+      userId: user.id,
+      workspaceId: result.workspace.id,
+      role: result.role as WorkspaceRole,
     });
-    return this.get({ userId: user.id, workspaceId: created.id, role: 'owner' });
+  }
+
+  async delete(actor: WorkspaceActor, confirmation: string): Promise<void> {
+    authorize(actor, 'workspace.delete');
+    await deleteWorkspace(
+      this.deps.db,
+      this.deps.storage,
+      actor,
+      confirmation,
+      false,
+      this.deps.beforeDeleteMeeting,
+    );
   }
 
   async get(actor: WorkspaceActor): Promise<WorkspaceView> {
@@ -158,15 +171,9 @@ export class WorkspaceService {
     caller: CallerContext,
   ): Promise<WorkspaceView> {
     authorize(actor, 'workspace.update');
-    const { auth, repo, audit } = this.deps;
+    const { repo, audit } = this.deps;
     if (patch.name !== undefined) {
-      const name = patch.name;
-      await callAuth(() =>
-        auth.api.updateOrganization({
-          body: { organizationId: actor.workspaceId, data: { name } },
-          headers: caller.headers,
-        }),
-      );
+      await renameWorkspace(this.deps.db, actor, patch.name);
     }
     const settings = Object.fromEntries(
       Object.entries(patch.settings ?? {}).filter(([, v]) => v !== undefined),
@@ -576,8 +583,11 @@ Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id
     }
   }
 
-  private async pickSlug(name: string, requested: string | undefined): Promise<string> {
-    const { repo } = this.deps;
+  private async pickSlug(
+    name: string,
+    requested: string | undefined,
+    repo = this.deps.repo,
+  ): Promise<string> {
     if (requested) {
       if (await repo.slugExists(requested)) {
         throw new ConflictError('SLUG_TAKEN', 'That workspace URL is taken');

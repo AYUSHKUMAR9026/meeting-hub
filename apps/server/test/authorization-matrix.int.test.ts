@@ -558,7 +558,7 @@ const ROUTES: Record<string, RouteSpec> = {
   'POST /v1/workspaces': {
     access: 'authenticated',
     success: 201,
-    request: () => ({ url: '/v1/workspaces', payload: { name: 'Matrix Created' } }),
+    request: () => ({ url: '/v1/workspaces', payload: { name: `Matrix Created ${randomUUID()}` } }),
   },
   'GET /v1/workspaces/:wid': {
     access: 'workspace.read',
@@ -572,6 +572,21 @@ const ROUTES: Record<string, RouteSpec> = {
       url: `/v1/workspaces/${ws.id}`,
       payload: { settings: { retentionDays: 45, externalAiEnabled: true } },
     }),
+  },
+  'DELETE /v1/workspaces/:wid': {
+    access: 'workspace.delete',
+    success: 204,
+    request: async ({ ws, caller }) => {
+      // Successful deletion gets an isolated workspace; never destroy the shared matrix fixture.
+      if (caller?.userId === ws.owner.userId) {
+        const disposable = await createWorkspace(t, ws.owner, `Matrix disposable ${randomUUID()}`);
+        return {
+          url: `/v1/workspaces/${disposable.id}`,
+          payload: { confirmation: disposable.name },
+        };
+      }
+      return { url: `/v1/workspaces/${ws.id}`, payload: { confirmation: 'unconfirmed' } };
+    },
   },
   'GET /v1/workspaces/:wid/members': {
     access: 'member.read',

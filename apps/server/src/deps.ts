@@ -2,7 +2,7 @@ import { ResultService } from './modules/results';
 import type { S3Client } from '@aws-sdk/client-s3';
 
 import { createMeetingDeletionScheduler } from './jobs/meeting-jobs';
-import { DEFAULT_QUEUE_PREFIX, type LazyQueue, lazyQueue, QUEUE_NAMES } from './jobs/queues';
+import { type LazyQueue, lazyQueue, QUEUE_NAMES } from './jobs/queues';
 import { type BullStepQueue, createStepQueue } from './jobs/step-queue';
 import { ProcessingEventHub } from './http/processing-events';
 import { RoomService } from './modules/rooms';
@@ -206,7 +206,7 @@ export function createApiDeps(
   const s3 = overrides.s3 ?? createS3Client(config);
   const s3Signer = createS3Client(config, { forPresigning: true });
   const storage = new ObjectStorage(s3, s3Signer, config.S3_BUCKET);
-  const prefix = overrides.queuePrefix ?? DEFAULT_QUEUE_PREFIX;
+  const prefix = overrides.queuePrefix ?? config.QUEUE_PREFIX;
   const maintenanceQueue = lazyQueue(
     QUEUE_NAMES.maintenance,
     config.REDIS_URL,
@@ -237,8 +237,27 @@ export function createApiDeps(
       ),
     ),
   ];
+  const rooms = new RoomService(
+    db.db,
+    config,
+    storage,
+    audit,
+    async (id) => {
+      await redis.publish(
+        'meeting-hub:processing:meeting:' + id,
+        JSON.stringify({ meetingId: id }),
+      );
+    },
+    undefined,
+    (wid) => flags.isEnabled('transcription.per_track_speakers', { workspaceId: wid }),
+  );
   const workspaces = createWorkspaceService({
     db: db.db,
+    storage,
+    beforeDeleteMeeting: async (id) => {
+      await rooms.stopForDeletion(id);
+      await processing.runs.cancelForMeeting(id, 'meeting_deleted');
+    },
     auth,
     people,
     audit,
@@ -300,20 +319,7 @@ export function createApiDeps(
     stepQueue,
     processing,
     transcription: new TranscriptionService(db.db, audit),
-    rooms: new RoomService(
-      db.db,
-      config,
-      storage,
-      audit,
-      async (id) => {
-        await redis.publish(
-          'meeting-hub:processing:meeting:' + id,
-          JSON.stringify({ meetingId: id }),
-        );
-      },
-      undefined,
-      (wid) => flags.isEnabled('transcription.per_track_speakers', { workspaceId: wid }),
-    ),
+    rooms,
     documents,
     exports: new ExportService({
       db: db.db,

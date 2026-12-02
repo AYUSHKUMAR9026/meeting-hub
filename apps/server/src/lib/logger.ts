@@ -42,6 +42,8 @@ function atDepths(field: string, maxDepth = 4): string[] {
 
 export const redactPaths = [
   'req.headers.authorization',
+  'req.headers["idempotency-key"]',
+  'headers["idempotency-key"]',
   'req.headers.cookie',
   'req.headers["x-api-key"]',
   'res.headers["set-cookie"]',

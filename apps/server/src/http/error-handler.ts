@@ -81,6 +81,9 @@ export function toProblem(err: unknown, req: FastifyRequest, opts: ProblemOption
     const exposeDetail = err.expose || opts.exposeInternals;
     return problem(req, err.status, err.code, {
       ...(exposeDetail ? { detail: err.message } : {}),
+      ...(err.code === 'WORKSPACE_NAME_TAKEN' && typeof err.details?.workspaceUrl === 'string'
+        ? { workspaceUrl: err.details.workspaceUrl }
+        : {}),
       ...(opts.exposeInternals && err.status >= 500 && err.stack ? { stack: err.stack } : {}),
     });
   }

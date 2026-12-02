@@ -6,6 +6,7 @@ node_modules/
 dist/
 .next/
 .next-e2e*/
+.next-build-check/
 out/
 *.tsbuildinfo
 next-env.d.ts

@@ -10,6 +10,7 @@ export const auditActions = [
   'auth.sign_out',
   'auth.sign_in_failed',
   'workspace.created',
+  'workspace.deleted',
   'workspace.updated',
   'workspace.external_ai_toggled',
   'member.invited',

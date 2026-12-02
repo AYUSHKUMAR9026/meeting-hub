@@ -85,6 +85,10 @@ export const createWorkspaceRequestSchema = z
     name: nameSchema,
     slug: slugSchema.optional().describe('URL slug; generated from the name when omitted'),
     timezone: timezoneSchema.optional(),
+    onboarding: z
+      .boolean()
+      .optional()
+      .describe('Return an existing workspace instead of creating another during onboarding'),
   })
   .meta({ id: 'CreateWorkspaceRequest' });
 

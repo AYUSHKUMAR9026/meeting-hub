@@ -93,7 +93,7 @@ export function AppHeader({
               ))}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/onboarding" />}>
+            <DropdownMenuItem render={<Link href="/workspaces/new" />}>
               <PlusIcon /> Create workspace
             </DropdownMenuItem>
           </DropdownMenuContent>

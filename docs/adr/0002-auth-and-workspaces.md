@@ -174,3 +174,13 @@ email) a row for the new member.
 - **Emails are sent in the background** (not awaited) so response time doesn't reveal whether an account exists.
 - **Same origin in development too:** the Next.js Proxy (`src/proxy.ts`) does an optimistic cookie-presence check;
   every page re-checks the session server-side through `GET /v1/me`, and the API enforces everything.
+
+### Workspace lifecycle amendment
+
+Workspace creation now inserts the organization, owner membership, settings, directory person,
+audit entry and optional idempotency record in one transaction. Creation and rename share an
+advisory transaction lock so concurrent requests cannot both pass the same user's name check.
+The name comparison trims and collapses whitespace and ignores case across all memberships.
+Different users may reuse a name. Better Auth still manages invitations and membership changes.
+Creation keys are hashed, scoped to the user and retained after workspace deletion; retries cannot
+resurrect a deleted workspace. Existing duplicates are reported, never automatically removed.

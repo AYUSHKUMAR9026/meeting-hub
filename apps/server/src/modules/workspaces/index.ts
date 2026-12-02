@@ -1,4 +1,5 @@
 // Public API of the workspaces module. A workspace is a Better Auth "organization" (ADR 0002).
+import type { ObjectStorage } from '../media';
 import type { Mailer } from '../../lib/mailer';
 import type { Database } from '../../lib/db';
 import type { AuditService } from '../audit';
@@ -30,6 +31,8 @@ export function createWorkspaceService(deps: {
   mailer?: Mailer;
   webOrigin?: string;
   db: Database;
+  storage: ObjectStorage;
+  beforeDeleteMeeting?: (meetingId: string) => Promise<void>;
   auth: Auth;
   people: PeopleService;
   audit: AuditService;
@@ -38,3 +41,5 @@ export function createWorkspaceService(deps: {
 }): WorkspaceService {
   return new WorkspaceService({ ...deps, repo: new WorkspaceRepository(deps.db) });
 }
+
+export { sweepDeletedWorkspaceStorage } from './lifecycle';

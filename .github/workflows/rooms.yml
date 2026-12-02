@@ -28,7 +28,7 @@ jobs:
       - run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.host-gateway.yml --profile rooms up -d --wait livekit-server livekit-egress
       - run: pnpm db:migrate
       - run: pnpm --filter @meeting-hub/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @meeting-hub/web exec playwright test e2e/rooms.spec.ts
+      - run: pnpm test:e2e e2e/rooms.spec.ts
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
