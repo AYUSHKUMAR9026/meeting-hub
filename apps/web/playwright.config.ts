@@ -31,6 +31,7 @@ const repoRoot = '../..';
 const testBase = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 const testApiPort = process.env.E2E_API_PORT ?? '4000';
 const transcriptionEnv = {
+  NODE_ENV: 'development',
   DATABASE_URL: process.env.E2E_DATABASE_URL,
   QUEUE_PREFIX: process.env.QUEUE_PREFIX ?? 'meeting-hub-e2e',
   API_PORT: testApiPort,
@@ -105,9 +106,13 @@ export default defineConfig({
         },
         {
           command: isCI
-            ? 'pnpm --filter @meeting-hub/web build && pnpm --filter @meeting-hub/web start'
+            ? `pnpm --filter @meeting-hub/web build && pnpm --filter @meeting-hub/web start --port ${new URL(testBase).port || '3000'}`
             : `pnpm --filter @meeting-hub/web exec next dev --port ${new URL(testBase).port || '3000'}`,
-          env: { API_INTERNAL_URL: `http://localhost:${testApiPort}`, E2E_DIST_DIR: '.next-e2e' },
+          env: {
+            NODE_ENV: isCI ? 'production' : 'development',
+            API_INTERNAL_URL: `http://localhost:${testApiPort}`,
+            E2E_DIST_DIR: '.next-e2e',
+          },
           cwd: repoRoot,
           url: `${testBase}/sign-in`,
           reuseExistingServer: !isCI,
