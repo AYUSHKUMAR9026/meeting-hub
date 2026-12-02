@@ -4,7 +4,16 @@ import nextTs from 'eslint-config-next/typescript';
 import globals from 'globals';
 
 const config = [
-  { ignores: ['.next/**', 'next-env.d.ts', 'src/lib/api/schema.d.ts'] },
+  {
+    ignores: [
+      '.next/**',
+      '.next-e2e*/**',
+      'test-results/**',
+      'playwright-report/**',
+      'next-env.d.ts',
+      'src/lib/api/schema.d.ts',
+    ],
+  },
   ...nextVitals,
   ...nextTs,
   ...baseConfig({ tsconfigRootDir: import.meta.dirname }),

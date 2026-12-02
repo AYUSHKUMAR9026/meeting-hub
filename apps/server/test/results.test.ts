@@ -91,6 +91,14 @@ describe('saved meeting result policy', () => {
     expect(text).toContain('Proceed — confirmed');
     expect(text).toContain('Alex 00:01:01');
     expect(text).not.toContain('Transcript appendix');
+    const prefixed = assemblePdf({
+      ...input,
+      document: {
+        ...document,
+        decisions: document.decisions.map((d) => ({ ...d, statedBy: ['Ayush', 'Priya'] })),
+      },
+    });
+    expect(prefixed.some((line) => line.text.startsWith('Ayush, Priya: Proceed'))).toBe(true);
     expect(
       assemblePdf({
         ...input,

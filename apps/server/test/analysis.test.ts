@@ -11,6 +11,7 @@ import {
 } from '../src/modules/analysis';
 
 const decision = {
+  category: 'product',
   title: 'Publish the plan',
   description: 'The team approved publication.',
   rationale: null,

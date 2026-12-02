@@ -25,6 +25,8 @@ function itemFields(table: Items) {
   return {
     id: table.id,
     title: table.title,
+    statedBy: table.statedBy,
+    category: table.category,
     description: table.description,
     transcriptId: table.transcriptId,
     meetingId: meetings.id,

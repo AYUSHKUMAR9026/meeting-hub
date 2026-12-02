@@ -18,11 +18,16 @@ const decisionStatus = z.enum(['proposed', 'confirmed', 'rejected']);
 const actionStatus = z.enum(['open', 'done', 'rejected']);
 const dueDate = z.iso.date().nullable();
 const segmentIds = z.array(z.uuid()).max(50);
-const fields = { title, description };
+const fields = {
+  title,
+  description,
+  category: z.string().trim().min(1).max(40).nullable().optional(),
+};
 const itemDetails = {
   id: z.uuid(),
   idx: z.int().nonnegative(),
   ...fields,
+  statedBy: z.array(z.string()).optional(),
   editedByUser: z.boolean(),
   lowConfidence: z.boolean(),
   source: z.enum(['ai', 'manual']),

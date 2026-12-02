@@ -1,5 +1,5 @@
-import { ProgressDashboard } from '@/components/meetings/progress-dashboard';
-
-export default function ProgressPage() {
-  return <ProgressDashboard />;
+import { redirect } from 'next/navigation';
+export default async function ProgressRedirect({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  redirect(`/w/${slug}`);
 }

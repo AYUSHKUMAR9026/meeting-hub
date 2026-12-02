@@ -7,3 +7,4 @@ export * from './progress';
 export * from './sharing';
 export * from './transcription';
 export * from './workspaces';
+export * from './dashboard';

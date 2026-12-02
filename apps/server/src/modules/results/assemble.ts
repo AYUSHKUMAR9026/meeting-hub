@@ -1,4 +1,5 @@
 import type { MeetingDocumentResponse, GenerationInfo } from '@meeting-hub/contracts';
+import { speakerTitle } from '@meeting-hub/contracts';
 import { timecode, type ExportBlock } from '../exports';
 import { meetingDateTime } from './policy';
 
@@ -32,7 +33,7 @@ export function assemblePdf(input: {
     if (!items.length) continue;
     add(heading, 2);
     for (const item of items) {
-      add(item.title + ' — ' + item.status);
+      add(speakerTitle(item) + ' — ' + item.status);
       add(item.description);
       if ('rationale' in item && item.rationale) add(item.rationale);
       if ('ownerName' in item)

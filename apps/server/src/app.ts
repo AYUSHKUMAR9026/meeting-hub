@@ -141,6 +141,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(resultRoutes, { deps });
   await app.register(readinessRoutes, { deps });
   await app.register(progressRoutes, { deps });
+  await app.register(dashboardRoutes, { deps });
 
   if (config.NODE_ENV !== 'production') {
     app.get('/openapi.json', { schema: { hide: true } }, () => app.swagger());
@@ -148,3 +149,4 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
 
   return app;
 }
+import { dashboardRoutes } from './http/routes/dashboard';

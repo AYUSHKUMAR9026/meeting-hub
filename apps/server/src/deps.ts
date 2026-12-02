@@ -67,6 +67,8 @@ export interface ApiDeps {
   shares: ShareService;
   tracker: TrackerService;
   progress: ProgressService;
+  dashboard: DashboardService;
+  categories: CategoryService;
   /** Fans Redis "run changed" messages out to SSE streams. */
   processingEvents: ProcessingEventHub;
 }
@@ -331,6 +333,8 @@ export function createApiDeps(
     }),
     tracker: new TrackerService(db.db),
     progress: new ProgressService(db.db),
+    dashboard: new DashboardService(db.db, configuredLlm(config, redis)),
+    categories: new CategoryService(db.db),
     processingEvents: new ProcessingEventHub(config.REDIS_URL, logger),
   };
 }
@@ -350,3 +354,4 @@ export async function closeApiDeps(deps: ApiDeps): Promise<void> {
     deps.stepQueue.close(),
   ]);
 }
+import { DashboardService, CategoryService } from './modules/dashboard';

@@ -6889,6 +6889,556 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{wid}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    bucket?: "day" | "week";
+                    ownerPersonId?: string;
+                    meetingId?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    wid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectDashboard"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{wid}/dashboard/summary/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date */
+                            week: string;
+                            bullets: string[];
+                            model: string;
+                            aiGenerated: boolean;
+                            pending: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{wid}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceCategories"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        color: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name: string;
+                            color: string;
+                            key: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{wid}/categories/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wid: string;
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wid: string;
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        color: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name: string;
+                            color: string;
+                            key: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6910,6 +7460,8 @@ export interface components {
             idx: number;
             title: string;
             description: string;
+            category?: string | null;
+            statedBy?: string[];
             editedByUser: boolean;
             lowConfidence: boolean;
             /** @enum {string} */
@@ -6925,6 +7477,8 @@ export interface components {
             idx: number;
             title: string;
             description: string;
+            category?: string | null;
+            statedBy?: string[];
             editedByUser: boolean;
             lowConfidence: boolean;
             /** @enum {string} */
@@ -6974,18 +7528,21 @@ export interface components {
         AddMeetingDecisionInput: {
             title: string;
             description: string;
+            category?: string | null;
             rationale?: string | null;
             segmentIds: string[];
         };
         AddMeetingActionItemInput: {
             title: string;
             description: string;
+            category?: string | null;
             dueDate?: string | null;
             segmentIds: string[];
         };
         PatchMeetingDecisionInput: {
             title?: string;
             description?: string;
+            category?: string | null;
             /** @enum {string} */
             status?: "proposed" | "confirmed" | "rejected";
             rationale?: string | null;
@@ -6994,6 +7551,7 @@ export interface components {
         PatchMeetingActionItemInput: {
             title?: string;
             description?: string;
+            category?: string | null;
             /** @enum {string} */
             status?: "open" | "done" | "rejected";
             dueDate?: string | null;
@@ -7384,6 +7942,8 @@ export interface components {
         };
         TrackedDecisionPageInput: {
             items: {
+                statedBy?: string[];
+                category?: string | null;
                 /** Format: uuid */
                 id: string;
                 /** Format: uuid */
@@ -7408,6 +7968,8 @@ export interface components {
         };
         TrackedActionPageInput: {
             items: {
+                statedBy?: string[];
+                category?: string | null;
                 /** Format: uuid */
                 id: string;
                 /** Format: uuid */
@@ -7730,6 +8292,7 @@ export interface components {
                 completionRate: number;
             };
             items: {
+                statedBy?: string[];
                 /** Format: uuid */
                 id: string;
                 title: string;
@@ -7739,6 +8302,7 @@ export interface components {
                 dueDate: string | null;
             }[];
             carriedOver: {
+                statedBy?: string[];
                 /** Format: uuid */
                 id: string;
                 title: string;
@@ -7807,6 +8371,149 @@ export interface components {
             bytes: number;
             purged: boolean;
         };
+        WorkspaceCategoriesInput: {
+            categories: {
+                name: string;
+                color: string;
+                key: string;
+            }[];
+        };
+        ProjectDashboardInput: {
+            timezone: string;
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            status: "On track" | "At risk" | "Behind";
+            statusRule: string;
+            kpis: {
+                open: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+                completed: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+                overdue: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+                completionRate: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+            };
+            categories: {
+                name: string;
+                color: string;
+                key: string;
+                completed: number;
+            }[];
+            activity: {
+                date: string;
+                created: number;
+                completed: number;
+                overdue: number | null;
+            }[];
+            members: {
+                key: string;
+                name: string;
+                completed: number;
+                open: number;
+            }[];
+            completed: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            overdue: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            dueSoon: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            decisions: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            meetings: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                occurredAt: string;
+                live: boolean;
+            }[];
+            pdfs: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                meetingId: string;
+                title: string;
+                createdAt: string;
+            }[];
+            summary: {
+                /** Format: date */
+                week: string;
+                bullets: string[];
+                model: string;
+                aiGenerated: boolean;
+                pending: boolean;
+            };
+            truncated: boolean;
+        };
         MeetingSummary: {
             paragraph: string;
             bullets: string[];
@@ -7824,6 +8531,8 @@ export interface components {
             idx: number;
             title: string;
             description: string;
+            category?: string | null;
+            statedBy?: string[];
             editedByUser: boolean;
             lowConfidence: boolean;
             /** @enum {string} */
@@ -7839,6 +8548,8 @@ export interface components {
             idx: number;
             title: string;
             description: string;
+            category?: string | null;
+            statedBy?: string[];
             editedByUser: boolean;
             lowConfidence: boolean;
             /** @enum {string} */
@@ -7888,18 +8599,21 @@ export interface components {
         AddMeetingDecision: {
             title: string;
             description: string;
+            category?: string | null;
             rationale?: string | null;
             segmentIds: string[];
         };
         AddMeetingActionItem: {
             title: string;
             description: string;
+            category?: string | null;
             dueDate?: string | null;
             segmentIds: string[];
         };
         PatchMeetingDecision: {
             title?: string;
             description?: string;
+            category?: string | null;
             /** @enum {string} */
             status?: "proposed" | "confirmed" | "rejected";
             rationale?: string | null;
@@ -7908,6 +8622,7 @@ export interface components {
         PatchMeetingActionItem: {
             title?: string;
             description?: string;
+            category?: string | null;
             /** @enum {string} */
             status?: "open" | "done" | "rejected";
             dueDate?: string | null;
@@ -8298,6 +9013,8 @@ export interface components {
         };
         TrackedDecisionPage: {
             items: {
+                statedBy?: string[];
+                category?: string | null;
                 /** Format: uuid */
                 id: string;
                 /** Format: uuid */
@@ -8322,6 +9039,8 @@ export interface components {
         };
         TrackedActionPage: {
             items: {
+                statedBy?: string[];
+                category?: string | null;
                 /** Format: uuid */
                 id: string;
                 /** Format: uuid */
@@ -8644,6 +9363,7 @@ export interface components {
                 completionRate: number;
             };
             items: {
+                statedBy?: string[];
                 /** Format: uuid */
                 id: string;
                 title: string;
@@ -8653,6 +9373,7 @@ export interface components {
                 dueDate: string | null;
             }[];
             carriedOver: {
+                statedBy?: string[];
                 /** Format: uuid */
                 id: string;
                 title: string;
@@ -8720,6 +9441,149 @@ export interface components {
             count: number;
             bytes: number;
             purged: boolean;
+        };
+        WorkspaceCategories: {
+            categories: {
+                name: string;
+                color: string;
+                key: string;
+            }[];
+        };
+        ProjectDashboard: {
+            timezone: string;
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            status: "On track" | "At risk" | "Behind";
+            statusRule: string;
+            kpis: {
+                open: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+                completed: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+                overdue: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+                completionRate: {
+                    value: number;
+                    change: number | null;
+                    trend: {
+                        date: string;
+                        value: number;
+                    }[];
+                };
+            };
+            categories: {
+                name: string;
+                color: string;
+                key: string;
+                completed: number;
+            }[];
+            activity: {
+                date: string;
+                created: number;
+                completed: number;
+                overdue: number | null;
+            }[];
+            members: {
+                key: string;
+                name: string;
+                completed: number;
+                open: number;
+            }[];
+            completed: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            overdue: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            dueSoon: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            decisions: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                statedBy: string[];
+                category: string | null;
+                /** Format: uuid */
+                meetingId: string;
+                status: string;
+                dueDate: string | null;
+                ownerName: string | null;
+            }[];
+            meetings: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                occurredAt: string;
+                live: boolean;
+            }[];
+            pdfs: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                meetingId: string;
+                title: string;
+                createdAt: string;
+            }[];
+            summary: {
+                /** Format: date */
+                week: string;
+                bullets: string[];
+                model: string;
+                aiGenerated: boolean;
+                pending: boolean;
+            };
+            truncated: boolean;
         };
     };
     responses: never;

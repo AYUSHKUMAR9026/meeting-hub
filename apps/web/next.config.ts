@@ -10,6 +10,7 @@ import type { NextConfig } from 'next';
 const apiUrl = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 const nextConfig: NextConfig = {
+  distDir: process.env.E2E_DIST_DIR ?? '.next',
   // Self-contained server bundle for the Docker image.
   output: 'standalone',
   // Trace files from the monorepo root so workspace dependencies are included.

@@ -154,7 +154,7 @@ describe('workspace progress', () => {
     }
   });
 
-  it('hides progress when disabled without changing existing review routes', async () => {
+  it('keeps progress APIs available for the dashboard when the retired UI flag is disabled', async () => {
     const disabled = await createTestApp({
       FEATURE_FLAGS_OVERRIDE: 'progress.enabled=false,review.enabled=true',
     });
@@ -163,8 +163,7 @@ describe('workspace progress', () => {
         method: 'GET',
         url: `/v1/workspaces/${workspaceId}/progress/summary`,
       });
-      expect(response.statusCode).toBe(404);
-      expect(response.headers['content-type']).toContain('application/problem+json');
+      expect(response.statusCode).toBe(200);
       expect(
         (
           await call(disabled, owner, {

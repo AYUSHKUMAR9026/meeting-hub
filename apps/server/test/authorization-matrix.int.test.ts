@@ -350,6 +350,55 @@ const ROUTES: Record<string, RouteSpec> = {
     success: 200,
     request: async (ctx) => ({ url: `/v1/meetings/${await insertMeeting(ctx)}/progress` }),
   },
+  'GET /v1/workspaces/:wid/dashboard': {
+    access: 'workspace.read',
+    success: 200,
+    request: ({ ws }) => ({ url: `/v1/workspaces/${ws.id}/dashboard` }),
+  },
+  'POST /v1/workspaces/:wid/dashboard/summary/refresh': {
+    access: 'workspace.read',
+    success: 200,
+    request: ({ ws }) => ({ url: `/v1/workspaces/${ws.id}/dashboard/summary/refresh` }),
+  },
+  'GET /v1/workspaces/:wid/categories': {
+    access: 'workspace.read',
+    success: 200,
+    request: ({ ws }) => ({ url: `/v1/workspaces/${ws.id}/categories` }),
+  },
+  'POST /v1/workspaces/:wid/categories': {
+    access: 'workspace.update',
+    success: 201,
+    request: ({ ws }) => ({
+      url: `/v1/workspaces/${ws.id}/categories`,
+      payload: { name: `Topic ${randomUUID().slice(0, 8)}`, color: '#334155' },
+    }),
+  },
+  'PATCH /v1/workspaces/:wid/categories/:key': {
+    access: 'workspace.update',
+    success: 200,
+    request: ({ ws }) => ({
+      url: `/v1/workspaces/${ws.id}/categories/design`,
+      payload: { name: 'Design', color: '#334155' },
+    }),
+  },
+  'DELETE /v1/workspaces/:wid/categories/:key': {
+    access: 'workspace.update',
+    success: 204,
+    request: async ({ ws }) => {
+      // Reuse one temporary key; each request restores it before trying a different caller.
+      const { workspaceCategories } = await import('@meeting-hub/db');
+      await t.deps.db.db
+        .insert(workspaceCategories)
+        .values({
+          workspaceId: ws.id,
+          key: 'matrix-delete',
+          name: 'Matrix delete',
+          color: '#334155',
+        })
+        .onConflictDoNothing();
+      return { url: `/v1/workspaces/${ws.id}/categories/matrix-delete` };
+    },
+  },
   'POST /v1/rooms/webhook': {
     access: 'public',
     success: 401,

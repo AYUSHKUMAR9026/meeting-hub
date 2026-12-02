@@ -108,6 +108,8 @@ export const trackedActionQuerySchema = z
     'The due date range is reversed.',
   );
 const trackedItem = {
+  statedBy: z.array(z.string()).optional(),
+  category: z.string().nullable().optional(),
   id: z.uuid(),
   meetingId: z.uuid(),
   meetingTitle: z.string(),

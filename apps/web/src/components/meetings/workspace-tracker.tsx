@@ -50,6 +50,7 @@ export function WorkspaceTracker({ kind }: { kind: TrackerKind }) {
 
 function Tracker({ kind }: { kind: TrackerKind }) {
   const workspace = useWorkspace();
+  const categories = useCategories();
   const user = useCurrentUser();
   const can = useCan();
   const actions = kind === 'action';
@@ -383,7 +384,13 @@ function Tracker({ kind }: { kind: TrackerKind }) {
               return (
                 <li key={item.id} className="grid gap-2 rounded-lg border p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-semibold">{item.title}</h2>
+                    <h2 className="font-semibold">{speakerTitle(item)}</h2>
+                    <Badge variant="outline">
+                      {categories.state.status === 'ok'
+                        ? (categories.state.data.categories.find((c) => c.key === item.category)
+                            ?.name ?? 'Uncategorized')
+                        : (item.category ?? 'Uncategorized')}
+                    </Badge>
                     <Badge variant="outline" className="capitalize">
                       {item.status}
                     </Badge>
@@ -397,7 +404,7 @@ function Tracker({ kind }: { kind: TrackerKind }) {
                   {'ownerName' in item && (
                     <p className="text-sm text-muted-foreground">
                       {[
-                        item.ownerName ?? 'Unassigned',
+                        'Owner: ' + (item.ownerName ?? 'Unassigned'),
                         item.dueDate ? 'Due ' + item.dueDate : undefined,
                       ]
                         .filter(Boolean)
@@ -479,3 +486,5 @@ function Tracker({ kind }: { kind: TrackerKind }) {
     </div>
   );
 }
+import { speakerTitle } from '@meeting-hub/contracts';
+import { useCategories } from './category-settings';

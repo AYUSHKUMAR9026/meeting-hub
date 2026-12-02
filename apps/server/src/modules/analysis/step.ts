@@ -16,6 +16,8 @@ import {
   transcriptSpeakers,
   transcripts,
   workspaceSettings,
+  workspaceCategories,
+  user,
 } from '@meeting-hub/db';
 import { z } from 'zod';
 
@@ -45,7 +47,13 @@ import type { LlmOptions, LlmProvider } from './provider';
 
 type Document = typeof meetingDocuments.$inferSelect;
 type Segment = typeof transcriptSegments.$inferSelect;
-type Speaker = { id: string; label: string; name: string; personId: string | null };
+type Speaker = {
+  id: string;
+  label: string;
+  name: string;
+  displayName: string | null;
+  personId: string | null;
+};
 type SavedResult = { key: string; value: unknown };
 
 const MAX_TIMEOUT = 20 * 60_000;
@@ -75,6 +83,10 @@ async function publish(
 ) {
   const { workspaceId, transcriptId, meetingId } = document;
   const documentId = document.id;
+  const vocabulary = await tx
+    .select({ key: workspaceCategories.key, name: workspaceCategories.name })
+    .from(workspaceCategories)
+    .where(eq(workspaceCategories.workspaceId, workspaceId));
   const indexes = new Map(segments.map(({ idx, id }) => [idx, id]));
   const addEvidence = async (
     itemType: 'decision' | 'action_item',
@@ -99,7 +111,9 @@ async function publish(
       const rows = await tx
         .insert(decisions)
         .values(
-          result.decisions.map(({ title, description, rationale }, idx) => ({
+          result.decisions.map(({ title, description, rationale, category, segment_idx }, idx) => ({
+            category: normalizeCategory(category, vocabulary.length ? vocabulary : undefined),
+            statedBy: deriveStatedBy(segment_idx, segments, speakers),
             workspaceId,
             documentId,
             transcriptId,
@@ -117,29 +131,33 @@ async function publish(
       const rows = await tx
         .insert(actionItems)
         .values(
-          result.action_items.map(({ title, description, owner_speaker, due_date }, idx) => {
-            const matches =
-              owner_speaker === null
-                ? []
-                : speakers.filter((speaker) =>
-                    [speaker.label, speaker.name].some(
-                      (name) => name.toLowerCase() === owner_speaker.trim().toLowerCase(),
-                    ),
-                  );
-            const owner = matches.length === 1 ? matches[0] : undefined;
-            return {
-              workspaceId,
-              documentId,
-              transcriptId,
-              idx,
-              title,
-              description,
-              dueDate: due_date,
-              lowConfidence,
-              ownerSpeakerId: owner?.id ?? null,
-              ownerPersonId: owner?.personId ?? null,
-            };
-          }),
+          result.action_items.map(
+            ({ title, description, owner_speaker, due_date, category, segment_idx }, idx) => {
+              const matches =
+                owner_speaker === null
+                  ? []
+                  : speakers.filter((speaker) =>
+                      [speaker.label, speaker.name].some(
+                        (name) => name.toLowerCase() === owner_speaker.trim().toLowerCase(),
+                      ),
+                    );
+              const owner = matches.length === 1 ? matches[0] : undefined;
+              return {
+                category: normalizeCategory(category, vocabulary.length ? vocabulary : undefined),
+                statedBy: deriveStatedBy(segment_idx, segments, speakers),
+                workspaceId,
+                documentId,
+                transcriptId,
+                idx,
+                title,
+                description,
+                dueDate: due_date,
+                lowConfidence,
+                ownerSpeakerId: owner?.id ?? null,
+                ownerPersonId: owner?.personId ?? null,
+              };
+            },
+          ),
         )
         .returning({ id: actionItems.id, idx: actionItems.idx });
       await addEvidence('action_item', rows, result.action_items);
@@ -243,8 +261,10 @@ export function analyzeStep({
             displayName: transcriptSpeakers.displayName,
             personId: transcriptSpeakers.personId,
             personName: people.displayName,
+            userName: user.name,
           })
           .from(transcriptSpeakers)
+          .leftJoin(user, eq(user.id, transcriptSpeakers.userId))
           .leftJoin(
             people,
             and(eq(people.id, transcriptSpeakers.personId), eq(people.workspaceId, workspaceId)),
@@ -260,10 +280,11 @@ export function analyzeStep({
           .from(workspaceSettings)
           .where(eq(workspaceSettings.workspaceId, workspaceId)),
       ]);
-      const speakers = roster.map(({ id, label, displayName, personId, personName }) => ({
+      const speakers = roster.map(({ id, label, displayName, personId, personName, userName }) => ({
         id,
         label,
         name: displayName ?? personName ?? label,
+        displayName: personName ?? userName ?? displayName,
         personId,
       }));
       const bySpeaker = new Map(speakers.map((speaker) => [speaker.id, speaker]));
@@ -271,6 +292,10 @@ export function analyzeStep({
         const speaker = bySpeaker.get(segment.speakerId)!;
         return { idx: segment.idx, speaker: speaker.label, name: speaker.name, text: segment.text };
       });
+      const categories = await db
+        .select({ key: workspaceCategories.key, name: workspaceCategories.name })
+        .from(workspaceCategories)
+        .where(eq(workspaceCategories.workspaceId, workspaceId));
       const rawBytes = sources.reduce((sum, row) => sum + Buffer.byteLength(row.text), 0);
       const deadlineAt = new Date(
         ctx.startedAt.getTime() + Math.min(MAX_TIMEOUT, 90_000 + rawBytes * 8),
@@ -474,7 +499,7 @@ export function analyzeStep({
           ctx.progress(index / (chunks.length + 1), 'extracting meeting details');
           const segmentIndexes = batch.map(({ idx }) => idx);
           const partial = await generate(
-            promptFor('extract', { glossary, segments: batch }),
+            promptFor('extract', { glossary, categories, segments: batch }),
             extractionSchema,
             extractionJsonSchema,
             { task: 'extract', segmentIndexes },
@@ -529,3 +554,4 @@ export function analyzeStep({
     },
   };
 }
+import { deriveStatedBy, normalizeCategory } from '@meeting-hub/contracts';

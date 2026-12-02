@@ -120,7 +120,7 @@ export class ExportService {
     add('Decisions', 2);
     for (const item of document.decisions) {
       if (item.status === 'rejected') continue;
-      add(item.title + (item.status === 'proposed' ? ' — Unconfirmed' : ' — Confirmed'));
+      add(speakerTitle(item) + (item.status === 'proposed' ? ' — Unconfirmed' : ' — Confirmed'));
       add(item.description);
       if (item.rationale) add(item.rationale);
       if (item.citations.length) add('Evidence: ' + citations(item.citations));
@@ -128,7 +128,7 @@ export class ExportService {
     add('Action items', 2);
     for (const item of document.actionItems) {
       if (item.status === 'rejected') continue;
-      add(item.title + ' — ' + (item.status === 'done' ? 'Done' : 'Open'));
+      add(speakerTitle(item) + ' — ' + (item.status === 'done' ? 'Done' : 'Open'));
       add(item.description);
       add(
         'Owner: ' + (item.ownerName ?? 'Unassigned') + ' | Due: ' + (item.dueDate ?? 'No due date'),
@@ -155,3 +155,4 @@ function timeoutError() {
     expose: true,
   });
 }
+import { speakerTitle } from '@meeting-hub/contracts';

@@ -1,3 +1,3 @@
 export { ProgressService } from './service';
-export { csv } from './metrics';
+export { csv, localDate, shiftDate, bucketDate, completionRate } from './metrics';
 export { progressOutboxHandler } from './outbox';

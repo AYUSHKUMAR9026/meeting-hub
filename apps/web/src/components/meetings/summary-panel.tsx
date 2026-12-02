@@ -59,7 +59,11 @@ function ItemForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const data = { title: formValue(form, 'title'), description: formValue(form, 'description') };
+    const data = {
+      title: formValue(form, 'title'),
+      description: formValue(form, 'description'),
+      category: formValue(form, 'category') || null,
+    };
     const path = { id: meetingId };
     setSaving(true);
     setError(undefined);
@@ -104,6 +108,7 @@ function ItemForm({
         maxLength={180}
         required
       />
+      <CategorySelect defaultValue={item?.category} />
       <div className="grid gap-1.5">
         <Label htmlFor="document-description">Description</Label>
         <Textarea
@@ -182,6 +187,7 @@ export function SummaryPanel({
   citationsInteractive?: boolean;
   onCitation: (citation: CitationTarget) => void;
 }) {
+  const categories = useCategories();
   const [selected, setSelected] = useState<string>();
   const [editing, setEditing] = useState<{ kind: Kind; item?: Item }>();
   const [busy, setBusy] = useState<string>();
@@ -444,7 +450,13 @@ export function SummaryPanel({
                           }
                         />
                       )}
-                      <h4 className="text-sm font-semibold">{item.title}</h4>
+                      <h4 className="text-sm font-semibold">{speakerTitle(item)}</h4>
+                      <Badge variant="outline">
+                        {categories.state.status === 'ok'
+                          ? (categories.state.data.categories.find((c) => c.key === item.category)
+                              ?.name ?? 'Uncategorized')
+                          : (item.category ?? 'Uncategorized')}
+                      </Badge>
                       {item.lowConfidence && <Badge variant="outline">Low confidence</Badge>}
                       <Badge variant="outline">{item.status}</Badge>
                       <Badge variant="secondary">
@@ -491,7 +503,9 @@ export function SummaryPanel({
                         size="xs"
                         variant="ghost"
                         className="justify-self-start print:hidden"
-                        onClick={() => void copyDocumentText(item.title + '\n' + item.description)}
+                        onClick={() =>
+                          void copyDocumentText(speakerTitle(item) + '\n' + item.description)
+                        }
                       >
                         Copy item
                       </Button>
@@ -559,3 +573,5 @@ export function SummaryPanel({
     </Card>
   );
 }
+import { speakerTitle } from '@meeting-hub/contracts';
+import { CategorySelect, useCategories } from './category-settings';
