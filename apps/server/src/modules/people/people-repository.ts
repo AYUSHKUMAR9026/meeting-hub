@@ -31,7 +31,10 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 export class PeopleRepository {
   constructor(private readonly db: Database) {}
 
-  async list(workspaceId: string, options: { q?: string | undefined; limit: number }) {
+  async list(
+    workspaceId: string,
+    options: { q?: string | undefined; limit: number; excludeUserId?: string | undefined },
+  ) {
     const q = options.q?.trim();
     const where = q
       ? and(
@@ -47,7 +50,14 @@ export class PeopleRepository {
     return this.db
       .select()
       .from(people)
-      .where(where)
+      .where(
+        and(
+          where,
+          options.excludeUserId
+            ? sql`${people.userId} IS DISTINCT FROM ${options.excludeUserId}::uuid`
+            : undefined,
+        ),
+      )
       .orderBy(
         ...(q ? [desc(sql`similarity(${people.displayName}, ${q})`)] : []),
         asc(people.displayName),

@@ -1386,6 +1386,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    excludeSelf?: "true" | "false";
                     /** @description Fuzzy search on name, email and aliases */
                     q?: string;
                     limit?: number;
@@ -7045,6 +7046,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             displayName: string;
+            userId?: string | null;
         };
         RecordingSummaryInput: {
             /** Format: uuid */
@@ -7958,6 +7960,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             displayName: string;
+            userId?: string | null;
         };
         RecordingSummary: {
             /** Format: uuid */

@@ -47,6 +47,11 @@ const translated: Record<string, () => AppError> = {
  */
 export function fromAuthError(err: unknown): unknown {
   if (!isAPIError(err)) return err;
+  if (err.statusCode === 503 && err.message === 'Email could not be sent')
+    return new AppError('EMAIL_SEND_FAILED', 'Email could not be sent', {
+      status: 503,
+      expose: true,
+    });
   const code = (err.body as { code?: string } | undefined)?.code;
   const known = code ? translated[code] : undefined;
   if (known) return known();

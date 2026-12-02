@@ -1,3 +1,4 @@
+import { withEmailDelivery } from '../../lib/mailer';
 /**
  * Mounts Better Auth at /api/auth/* (ADR 0002). Only the endpoints the browser needs are exposed;
  * Better Auth's organization endpoints are reachable only server-side via our /v1 routes.
@@ -51,14 +52,16 @@ export const authRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
     const headers = toFetchHeaders(req.headers);
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD' && req.body !== undefined;
     if (hasBody && typeof req.body !== 'string') headers.set('content-type', 'application/json');
-    const response = await auth.handler(
-      new Request(url, {
-        method: req.method,
-        headers,
-        ...(hasBody
-          ? { body: typeof req.body === 'string' ? req.body : JSON.stringify(req.body) }
-          : {}),
-      }),
+    const response = await withEmailDelivery(() =>
+      auth.handler(
+        new Request(url, {
+          method: req.method,
+          headers,
+          ...(hasBody
+            ? { body: typeof req.body === 'string' ? req.body : JSON.stringify(req.body) }
+            : {}),
+        }),
+      ),
     );
 
     reply.status(response.status);
@@ -80,6 +83,7 @@ export const authRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
   app.post(`${AUTH_BASE_PATH}/sign-in/email`, route(rateLimits.signIn), handle);
   app.post(`${AUTH_BASE_PATH}/sign-up/email`, route(rateLimits.signUp), handle);
   app.post(`${AUTH_BASE_PATH}/request-password-reset`, route(rateLimits.passwordReset), handle);
+  app.post(`${AUTH_BASE_PATH}/send-verification-email`, route(rateLimits.passwordReset), handle);
   app.post(`${AUTH_BASE_PATH}/reset-password`, route(rateLimits.passwordReset), handle);
   app.route({ method: ['GET', 'POST'], url: `${AUTH_BASE_PATH}/*`, ...route(), handler: handle });
 

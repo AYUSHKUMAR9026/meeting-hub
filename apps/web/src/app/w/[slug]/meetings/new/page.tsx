@@ -217,7 +217,7 @@ export default function NewMeetingPage() {
             {can('invitation.create') && (
               <FormField
                 id="invite-emails"
-                label="Invite by email (comma separated)"
+                label="Invite someone by email"
                 value={inviteEmails}
                 disabled={locked}
                 onChange={(e) => setInviteEmails(e.target.value)}

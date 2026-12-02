@@ -1,4 +1,4 @@
-import { auditLogs, eq } from '@meeting-hub/db';
+import { auditLogs, eq, meetingParticipants } from '@meeting-hub/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -64,13 +64,55 @@ describe('meetings', () => {
       createdBy: member.userId,
       recording: null,
     });
-    expect(meeting.participants.map((p) => p.displayName)).toEqual(['Ada Lovelace', 'Alan Turing']);
+    expect(meeting.participants.map((p) => p.displayName)).toEqual(
+      expect.arrayContaining(['Ada Lovelace', 'Alan Turing']),
+    );
+    expect(meeting.participants).toHaveLength(3);
 
     const audit = await t.deps.db.db
       .select()
       .from(auditLogs)
       .where(eq(auditLogs.targetId, meeting.id));
     expect(audit.map((a) => a.action)).toEqual(['meeting.created']);
+  });
+
+  it('keeps the creator exactly once on solo creation, explicit selection, and edit', async () => {
+    const directory = await call(t, owner, { method: 'GET', url: `/v1/workspaces/${ws}/people` });
+    const host = directory
+      .json<{ people: { id: string; userId: string }[] }>()
+      .people.find((p) => p.userId === owner.userId)!;
+    const picker = await call(t, owner, {
+      method: 'GET',
+      url: `/v1/workspaces/${ws}/people?excludeSelf=true`,
+    });
+    expect(
+      picker.json<{ people: { userId: string }[] }>().people.some((p) => p.userId === owner.userId),
+    ).toBe(false);
+    for (const participantIds of [[], [host.id]]) {
+      const meeting = await createMeeting(t, owner, ws, { participantIds });
+      expect(meeting.createdBy).toBe(owner.userId);
+      expect(meeting.participants.map((p) => p.id)).toEqual([host.id]);
+      const edited = await call(t, owner, {
+        method: 'PATCH',
+        url: `/v1/meetings/${meeting.id}`,
+        payload: { participantIds: [] },
+      });
+      expect(edited.statusCode).toBe(200);
+      expect(edited.json<MeetingBody>().participants.map((p) => p.id)).toEqual([host.id]);
+    }
+  });
+  it('restores the creator on a title-only edit of an older solo meeting', async () => {
+    const meeting = await createMeeting(t, owner, ws);
+    await t.deps.db.db
+      .delete(meetingParticipants)
+      .where(eq(meetingParticipants.meetingId, meeting.id));
+    const edited = await call(t, owner, {
+      method: 'PATCH',
+      url: `/v1/meetings/${meeting.id}`,
+      payload: { title: 'Host restored' },
+    });
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json<MeetingBody>().participants).toHaveLength(1);
   });
 
   it('rejects participants from another workspace with problem+json', async () => {

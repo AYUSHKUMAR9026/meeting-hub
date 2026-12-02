@@ -171,7 +171,10 @@ export const configSchema = z
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
-    SMTP_HOST: z.string().min(1),
+    EMAIL_TRANSPORT: z.enum(['smtp', 'mailpit', 'log']).optional(),
+    EMAIL_FROM: z.string().min(3).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
+    SMTP_HOST: z.string().min(1).optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
     SMTP_SECURE: booleanString.default(false),
     SMTP_USER: z.string().min(1).optional(),
@@ -183,6 +186,18 @@ export const configSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   })
   .superRefine((c, ctx) => {
+    if (
+      c.NODE_ENV === 'production' &&
+      (c.EMAIL_TRANSPORT === 'mailpit' ||
+        c.EMAIL_TRANSPORT === 'log' ||
+        !c.SMTP_HOST ||
+        ['localhost', '127.0.0.1'].includes(c.SMTP_HOST))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_TRANSPORT'],
+        message: 'Production requires SMTP',
+      });
     if (c.NODE_ENV !== 'development' && c.DEBUG_KEEP_AUDIO_MINUTES > 0)
       ctx.addIssue({
         code: 'custom',

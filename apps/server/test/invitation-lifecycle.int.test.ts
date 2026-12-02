@@ -127,25 +127,38 @@ describe('recipient invitation lifecycle', () => {
     await t.deps.rooms.end(actor, meeting!.id);
   });
 
-  it('resends a pending invitation using the same ID, then accepts as an existing user', async () => {
+  it('rotates a pending invitation link, then accepts as an existing user', async () => {
     const recipient = await createUser(t, 'existing-recipient');
     const first = await invite(recipient.email.toUpperCase());
     const resent = await invite(recipient.email);
-    expect(resent.id).toBe(first.id);
-    expect((await linkFromEmail(t, recipient.email)).pathname).toBe(
-      `/accept-invitation/${first.id}`,
-    );
-    expect(
-      (await call(t, recipient, { method: 'POST', url: `/v1/invitations/${resent.id}/accept` }))
-        .statusCode,
-    ).toBe(200);
-    expect((await row(first.id)).status).toBe('accepted');
+    expect(resent.id === first.id).toBe(false);
+    expect((await row(first.id)).status).toBe('canceled');
     for (const [method, suffix] of [
       ['GET', ''],
       ['POST', '/accept'],
       ['POST', '/decline'],
     ] as const) {
-      const res = await call(t, recipient, { method, url: `/v1/invitations/${first.id}${suffix}` });
+      const old = await call(t, recipient, { method, url: `/v1/invitations/${first.id}${suffix}` });
+      expect(old.statusCode).toBe(409);
+      expect(old.json<{ code: string }>().code).toBe('INVITATION_REVOKED');
+    }
+    expect(
+      (await linkFromEmail(t, recipient.email)).pathname === `/accept-invitation/${resent.id}`,
+    ).toBe(true);
+    expect(
+      (await call(t, recipient, { method: 'POST', url: `/v1/invitations/${resent.id}/accept` }))
+        .statusCode,
+    ).toBe(200);
+    expect((await row(resent.id)).status).toBe('accepted');
+    for (const [method, suffix] of [
+      ['GET', ''],
+      ['POST', '/accept'],
+      ['POST', '/decline'],
+    ] as const) {
+      const res = await call(t, recipient, {
+        method,
+        url: `/v1/invitations/${resent.id}${suffix}`,
+      });
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ code: 'INVITATION_ACCEPTED' });
     }

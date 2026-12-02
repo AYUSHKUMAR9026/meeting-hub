@@ -283,6 +283,24 @@ function PendingInvitations({
   const workspace = useWorkspace();
   const can = useCan();
 
+  const [resending, setResending] = useState<string | null>(null);
+  async function resend(invitation: { id: string; email: string; role: string }) {
+    setResending(invitation.id);
+    try {
+      const { error } = await api.POST('/v1/workspaces/{wid}/invitations', {
+        params: { path: { wid: workspace.id } },
+        body: { email: invitation.email, role: invitation.role as WorkspaceRole },
+      });
+      if (error) toast.error('Email could not be sent');
+      else toast.success('Invitation sent');
+    } catch {
+      toast.error('Email could not be sent');
+    } finally {
+      setResending(null);
+      onChanged();
+    }
+  }
+
   async function revoke(id: string, email: string) {
     const { error } = await api.DELETE('/v1/workspaces/{wid}/invitations/{id}', {
       params: { path: { wid: workspace.id, id } },
@@ -321,6 +339,16 @@ function PendingInvitations({
             </TableCell>
             <TableCell>{new Date(invitation.expiresAt).toLocaleDateString()}</TableCell>
             <TableCell className="text-right">
+              {invitation.status === 'pending' && can('invitation.create') && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={resending !== null}
+                  onClick={() => void resend(invitation)}
+                >
+                  {resending === invitation.id ? 'Sending?' : 'Resend invitation'}
+                </Button>
+              )}
               {invitation.status === 'pending' && can('invitation.cancel') && (
                 <Button
                   variant="ghost"

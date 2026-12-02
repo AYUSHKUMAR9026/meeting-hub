@@ -23,7 +23,7 @@ export const recordingStatusSchema = z
 export type RecordingStatus = z.infer<typeof recordingStatusSchema>;
 
 export const meetingParticipantSchema = z
-  .object({ id: z.uuid(), displayName: z.string() })
+  .object({ id: z.uuid(), displayName: z.string(), userId: z.uuid().nullable().optional() })
   .meta({ id: 'MeetingParticipant' });
 
 export const recordingSummarySchema = z

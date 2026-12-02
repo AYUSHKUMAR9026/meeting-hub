@@ -1,5 +1,5 @@
 import { and, auditLogs, eq, member, people } from '@meeting-hub/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   addMember,
@@ -212,6 +212,40 @@ describe('workspaces, members and invitations', () => {
         { method: 'POST' as const, url: `/v1/invitations/${id}/accept` },
       ]) {
         expect((await call(t, invitee, req)).statusCode).toBe(404);
+      }
+    });
+
+    it('rotates a pending invitation and reports sanitized SMTP failures', async () => {
+      const email = uniqueEmail('resend');
+      const send = () =>
+        call(t, owner, {
+          method: 'POST',
+          url: `/v1/workspaces/${workspaceId}/invitations`,
+          payload: { email, role: 'member' },
+        });
+      const first = await send();
+      expect(first.statusCode).toBe(201);
+      const oldId = first.json<{ id: string }>().id;
+      const second = await send();
+      expect(second.statusCode).toBe(201);
+      expect(second.json<{ id: string }>().id === oldId).toBe(false);
+      const pending = await call(t, owner, {
+        method: 'GET',
+        url: `/v1/workspaces/${workspaceId}/invitations`,
+      });
+      expect(
+        pending.json<{ invitations: { id: string }[] }>().invitations.some((i) => i.id === oldId),
+      ).toBe(false);
+      const spy = vi
+        .spyOn(t.mailer, 'send')
+        .mockRejectedValue(new Error('private-smtp-credential'));
+      try {
+        const failed = await send();
+        expect(failed.statusCode).toBe(503);
+        expect(failed.json<{ detail: string }>().detail).toContain('Email could not be sent');
+        expect(JSON.stringify(t.logLines).includes('private-smtp-credential')).toBe(false);
+      } finally {
+        spy.mockRestore();
       }
     });
 

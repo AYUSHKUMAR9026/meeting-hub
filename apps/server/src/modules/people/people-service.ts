@@ -14,8 +14,14 @@ export class PeopleService {
     private readonly audit: AuditService,
   ) {}
 
-  list(actor: WorkspaceActor, options: { q?: string | undefined; limit: number }) {
-    return this.repo.list(actor.workspaceId, options);
+  list(
+    actor: WorkspaceActor,
+    options: { q?: string | undefined; limit: number; excludeSelf?: string | undefined },
+  ) {
+    return this.repo.list(actor.workspaceId, {
+      ...options,
+      ...(options.excludeSelf === 'true' ? { excludeUserId: actor.userId } : {}),
+    });
   }
 
   async create(actor: WorkspaceActor, input: PersonInput, origin: RequestOrigin): Promise<Person> {

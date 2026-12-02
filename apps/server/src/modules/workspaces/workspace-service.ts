@@ -1,4 +1,4 @@
-import type { Mailer } from '../../lib/mailer';
+import { type Mailer, withEmailDelivery } from '../../lib/mailer';
 import { randomBytes } from 'node:crypto';
 
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
@@ -336,13 +336,29 @@ export class WorkspaceService {
     if (invited.length !== meetingIds.length) throw new NotFoundError('Meeting not found');
     for (const meeting of invited) assertCanModifyMeeting(actor, 'meeting.update', meeting);
     const email = input.email.trim().toLowerCase();
+    // Rotate the identifier, retaining meeting associations from earlier attempts.
+    const previous = (await repo.listPendingInvitations(actor.workspaceId)).find(
+      (i) => i.status === 'pending' && i.email.toLowerCase() === email,
+    );
+    if (previous) {
+      const linked = await repo.meetingsForInvitation(actor.workspaceId, previous.id);
+      for (const meeting of linked)
+        if (!meetingIds.includes(meeting.id)) meetingIds.push(meeting.id);
+      await callAuth(() =>
+        auth.api.cancelInvitation({ body: { invitationId: previous.id }, headers: caller.headers }),
+      );
+    }
     const created = await callAuth(() =>
-      auth.api.createInvitation({
-        body: { organizationId: actor.workspaceId, email, role: input.role, resend: true },
-        headers: caller.headers,
+      withEmailDelivery(async () => {
+        const result = await auth.api.createInvitation({
+          body: { organizationId: actor.workspaceId, email, role: input.role, resend: true },
+          headers: caller.headers,
+        });
+        // Link even after a failed delivery so a subsequent resend retains the meetings.
+        await repo.linkMeetingInvitations(actor.workspaceId, result.id, meetingIds);
+        return result;
       }),
     );
-    await repo.linkMeetingInvitations(actor.workspaceId, created.id, meetingIds);
     if (invited.length && this.deps.mailer) {
       const workspace = await this.get(actor);
       const when = new Intl.DateTimeFormat('en-GB', {

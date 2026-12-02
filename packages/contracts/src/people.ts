@@ -20,6 +20,7 @@ export const personListSchema = z
   .meta({ id: 'PersonList' });
 
 export const peopleQuerySchema = z.object({
+  excludeSelf: z.enum(['true', 'false']).optional(),
   q: z.string().trim().max(120).optional().describe('Fuzzy search on name, email and aliases'),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });

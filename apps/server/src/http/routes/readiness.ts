@@ -3,6 +3,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import type { ApiDeps } from '../../deps';
 import { workspaceActorOf } from '../../modules/auth';
 import { problems, WORKSPACE_ERRORS } from './problems';
+import { activeEmailTransport } from '../../lib/mailer';
 import { activeProviders } from '../../lib/generation';
 
 export const readinessRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
@@ -105,7 +106,19 @@ export const readinessRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (
           };
         }),
       );
-      return { features };
+      const publicUrl = new URL(config.PUBLIC_WEB_URL ?? config.WEB_ORIGIN);
+      const email = {
+        name: 'Email',
+        state:
+          smtpReachable.status === 'rejected' ? ('misconfigured' as const) : ('ready' as const),
+        reason:
+          `Transport: ${activeEmailTransport(config)}. Sender: ${config.EMAIL_FROM ?? config.MAIL_FROM}.` +
+          (['localhost', '127.0.0.1', '[::1]'].includes(publicUrl.hostname)
+            ? ' Invitation links only open on this computer.'
+            : ''),
+        fix: smtpReachable.status === 'rejected' ? ('environment' as const) : null,
+      };
+      return { features: [...features, email] };
     },
   );
   done();
