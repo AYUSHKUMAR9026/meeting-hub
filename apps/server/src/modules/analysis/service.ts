@@ -21,6 +21,7 @@ import {
   sql,
   transcriptSegments,
   transcriptSpeakers,
+  workspaceCategories,
 } from '@meeting-hub/db';
 
 import type { Database, Transaction } from '../../lib/db';
@@ -184,6 +185,8 @@ export class DocumentService {
           id: row.id,
           idx: row.idx,
           title: row.title,
+          statedBy: row.statedBy,
+          category: row.category,
           description: row.description,
           rationale: row.rationale,
           status: row.status,
@@ -196,6 +199,8 @@ export class DocumentService {
           id: row.id,
           idx: row.idx,
           title: row.title,
+          statedBy: row.statedBy,
+          category: row.category,
           description: row.description,
           dueDate: row.dueDate,
           ownerSpeakerId: row.ownerSpeakerId,
@@ -315,6 +320,16 @@ export class DocumentService {
       if (!document)
         throw new ConflictError('ANALYSIS_DOCUMENT_MISSING', 'Create a meeting summary first.');
       const scope = { documentId: document.id, transcriptId: document.transcriptId, workspaceId };
+      if (mutation.operation !== 'delete' && mutation.data.category != null) {
+        const vocabulary = await tx
+          .select({ key: workspaceCategories.key, name: workspaceCategories.name })
+          .from(workspaceCategories)
+          .where(eq(workspaceCategories.workspaceId, workspaceId));
+        mutation.data.category = normalizeCategory(
+          mutation.data.category,
+          vocabulary.length ? vocabulary : undefined,
+        );
+      }
       const itemTable = mutation.kind === 'decision' ? decisions : actionItems;
       try {
         if (mutation.operation === 'add') {
@@ -327,6 +342,7 @@ export class DocumentService {
             .orderBy(desc(itemTable.idx))
             .limit(1);
           const shared = {
+            category: mutation.data.category,
             ...scope,
             idx: (last?.idx ?? -1) + 1,
             editedByUser: true,
@@ -467,5 +483,18 @@ export class DocumentService {
       );
     if (segmentIds.length)
       await tx.insert(evidence).values(segmentIds.map((segmentId) => ({ ...scope, segmentId })));
+    // Snapshot only evidence-backed identities, including manual items. Never infer from owner.
+    await tx.execute(sql`UPDATE ${scope.itemType === 'decision' ? decisions : actionItems} SET stated_by = ARRAY(
+      SELECT name FROM (
+        SELECT coalesce(p.display_name, u.name, sp.display_name) AS name, min(s.idx) AS first_idx
+        FROM evidence e JOIN transcript_segments s ON s.id = e.segment_id AND s.workspace_id = e.workspace_id
+        JOIN transcript_speakers sp ON sp.id = s.speaker_id AND sp.workspace_id = s.workspace_id
+        LEFT JOIN people p ON p.id = sp.person_id AND p.workspace_id = sp.workspace_id
+        LEFT JOIN "user" u ON u.id = sp.user_id
+        WHERE e.workspace_id = ${scope.workspaceId} AND e.item_id = ${scope.itemId} AND e.document_id = ${scope.documentId}
+        GROUP BY coalesce(p.display_name, u.name, sp.display_name)
+      ) names WHERE name IS NOT NULL AND trim(name) <> '' ORDER BY first_idx, name
+    ) WHERE id = ${scope.itemId} AND workspace_id = ${scope.workspaceId}`);
   }
 }
+import { normalizeCategory } from '@meeting-hub/contracts';

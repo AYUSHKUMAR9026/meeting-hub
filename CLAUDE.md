@@ -209,7 +209,8 @@ production email provider, and deployment. Do not create `packages/ai` or `evals
 
 ## Workspace progress (ADR 0010)
 
-- Gate progress routes, jobs and UI with `progress.enabled` (default off). Current totals share the
+- The project dashboard and progress APIs/snapshots always render (ADR 0013 supersedes the
+  `progress.enabled` UI/job gate). `/w/:slug/progress` redirects to the workspace root. Current totals share the
   tracker's current-document and nondeleted-meeting scope. Rejected items never enter completion.
 - Migration 0009 owns progress (0008 already belongs to Phase 9). Item triggers write status events
   and content-free outbox notifications transactionally. Document edits set the local actor ID.
@@ -220,6 +221,20 @@ production email provider, and deployment. Do not create `packages/ai` or `evals
 - Meeting purge cascades item events; anonymous historical workspace aggregates survive. Workspace
   purge cascades all progress tables. CSV export audits contain no chart data or meeting content.
 - Recharts is MIT; maintain a table fallback, print output, patterns and tracker links for charts.
+
+## Dashboard and item attribution (ADR 0013)
+
+- Migration 0016 adds speaker snapshots, categories and weekly summary caches. Attribute only
+  from cited evidence and known display names; anonymous speaker labels do not become names.
+  Snapshot in the publication transaction before pdf_only deletion. Owners stay separate.
+- Use `speakerTitle` for PDFs, meeting pages, trackers and exports. Do not turn paraphrases into quotes.
+- Category keys are stable across renames; normalize against the workspace vocabulary and fall
+  back to Other. Owners/admins manage the vocabulary; meeting edit rules govern item categories.
+- Dashboard stats use tracker scope and workspace calendar dates. Exclude unknown legacy
+  completion times; missing snapshots and comparison baselines remain unavailable.
+- Weekly AI inputs contain computed stats and bounded item titles only. Validate all numbers,
+  cache by workspace/week/hash/model, debounce automatic refresh and use templates on failure.
+  Never log prompts, transcript or summary content. Extend the authorization matrix for new routes.
 
 ## Live meeting rooms (ADR 0008)
 

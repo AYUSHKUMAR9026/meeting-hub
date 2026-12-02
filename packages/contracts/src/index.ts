@@ -13,3 +13,5 @@ export * from './rooms';
 export * from './progress';
 
 export * from './results';
+export * from './item-display';
+export * from './dashboard';

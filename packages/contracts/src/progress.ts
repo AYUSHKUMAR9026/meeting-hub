@@ -101,6 +101,7 @@ export const progressRecapSchema = z
     recap: progressMeetingsSchema.shape.meetings.element,
     items: z.array(
       z.object({
+        statedBy: z.array(z.string()).optional(),
         id: z.uuid(),
         title: z.string(),
         meetingId: z.uuid(),
@@ -110,6 +111,7 @@ export const progressRecapSchema = z
     ),
     carriedOver: z.array(
       z.object({
+        statedBy: z.array(z.string()).optional(),
         id: z.uuid(),
         title: z.string(),
         meetingId: z.uuid(),

@@ -78,6 +78,11 @@ const itemColumns = () => ({
   workspaceId: uuid('workspace_id').notNull(),
   idx: integer('idx').notNull(),
   title: text('title').notNull(),
+  statedBy: text('stated_by')
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+  category: text('category'),
   description: text('description').notNull(),
   editedByUser: boolean('edited_by_user').notNull().default(false),
   lowConfidence: boolean('low_confidence').notNull().default(false),

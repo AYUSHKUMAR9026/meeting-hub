@@ -50,7 +50,7 @@ function Panel({ meetingId }: { meetingId: string }) {
                         className="underline"
                         href={`/w/${workspace.slug}/action-items?meetingId=${i.meetingId}&itemId=${i.id}`}
                       >
-                        {i.title}
+                        {speakerTitle(i)}
                       </Link>{' '}
                       — {i.status}
                       {i.dueDate ? ` · due ${i.dueDate}` : ''}
@@ -68,3 +68,4 @@ function Panel({ meetingId }: { meetingId: string }) {
     </section>
   );
 }
+import { speakerTitle } from '@meeting-hub/contracts';

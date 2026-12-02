@@ -318,23 +318,29 @@ Groq's published Whisper free limits are 25 MB/upload, 20 requests/minute, 2,000
 
 With Redis and ffmpeg available, run `pnpm check:live "C:/path/to/recording.wav"` to send a real file through the configured free providers without database access. It prints duration, word/speaker/item counts, citation validity and runtime. `--show` explicitly displays transcript/document text. A single file has a generic speaker because it has no attendance provenance. The check is never run in CI; verify named speakers separately in a real opted-in two-person room. Physical microphone and model quality need real recordings, not fake-device fixtures.
 
-# Workspace progress (Phase 10)
+# Project dashboard
 
-Enable `progress.enabled=true` in `FEATURE_FLAGS_OVERRIDE` (alongside `analysis.enabled=true` and
-`review.enabled=true`) or a workspace feature-flag row. Open `/w/<slug>/progress` for current KPIs,
-action history, weekly decision activity, owner counts, latest meetings and audited CSV download.
-Meeting pages also show their items and open actions from earlier meetings sharing participants.
+Open `/w/<slug>` for project health, KPIs, weekly summaries, category/day/member charts,
+completed work, overdue and due-soon actions, recent decisions, upcoming calls and saved PDFs.
+The default chart range is the last seven workspace calendar dates. Weeks start Monday.
+The dashboard remains available with `progress.enabled=false`; the former Progress URL redirects
+here. Snapshot history and its audited CSV export remain available through the existing APIs.
+Every chart has a keyboard-accessible data table and print layout. No sample data is displayed.
 
-The worker observes each workspace after local midnight and coalesces edits through the outbox.
-Today's totals are live; completed snapshot dates survive regenerated summaries. Dates use the
-workspace's IANA zone and weeks start Monday. Each chart has a keyboard-accessible data table and
-print output. Tracker links initialize status, owner/speaker, unassigned, meeting and item filters.
+Run `pnpm db:migrate` for migration **0016**. Decisions and actions snapshot evidence-backed speaker
+display names before transcript deletion. PDFs, meeting pages, trackers and exports use speaker
+prefixes; action owners remain separate. Existing items without attribution keep their plain title.
+Extraction prompt version 2 assigns normalized workspace categories. Owners/admins manage up to
+twelve category names and colors in Settings; item categories are editable in meeting summaries.
 
-Run `pnpm db:migrate` to apply migration **0009** (0008 is occupied by Phase 9). Existing items and
-the initial snapshot are marked as backfilled; legacy audits cannot reconstruct every completion
-time. History has workspace granularity; historical owner/meeting filters are unavailable. Missing
-observation dates are not fabricated. See [ADR 0010](docs/adr/0010-workspace-progress.md) for metrics,
-purge rules, query limits and the free MIT Recharts library choice.
+The weekly card uses computed statistics and bounded item titles only. External AI requires the
+workspace opt-in and available quota. Cached output is labelled AI-generated; invalid numbers,
+disabled AI or provider failure use a labelled template. Manual refresh is rate-limited. Neither
+transcripts nor meeting summaries are sent to this feature. Completion charts omit unknown legacy
+completion dates, and missing historical snapshots remain unavailable. The status tooltip explains
+the overdue-share and completion-trend rule. See [ADR 0013](docs/adr/0013-project-dashboard-and-item-attribution.md)
+for definitions, bounds, caching and attribution, and [ADR 0010](docs/adr/0010-workspace-progress.md)
+for snapshot retention. Phase 11 remains on hold.
 
 LiveKit sends signed webhooks to `http://host.docker.internal:4000/v1/rooms/webhook`.
 API and worker each print provider/model names once at startup. **Settings → System readiness**

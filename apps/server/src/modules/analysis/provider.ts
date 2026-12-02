@@ -164,6 +164,7 @@ export class FakeLlmProvider implements LlmProvider {
                 : [
                     {
                       title: 'Review the agenda',
+                      category: 'product',
                       description: 'The group agreed to review the agenda.',
                       rationale: null,
                       segment_idx: [first],
@@ -175,6 +176,7 @@ export class FakeLlmProvider implements LlmProvider {
                 : [
                     {
                       title: 'Share next steps',
+                      category: 'operations',
                       description: 'Share the next steps with the group.',
                       owner_speaker: null,
                       due_date: null,

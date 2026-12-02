@@ -31,6 +31,7 @@ type OwnerRow = {
 type ItemRow = {
   id: string;
   title: string;
+  statedBy: string[];
   meetingId: string;
   status: string;
   dueDate: string | null;
@@ -334,12 +335,12 @@ export class ProgressService {
       const items = await rows<ItemRow>(
         tx,
         sql`WITH a AS (${actions(actor.workspaceId, { meetingId }, timezone)})
-        SELECT id, title, meeting_id AS "meetingId", status, due_date::text AS "dueDate" FROM a WHERE status <> 'rejected' ORDER BY idx, id LIMIT 501`,
+        SELECT id, title, stated_by AS "statedBy", meeting_id AS "meetingId", status, due_date::text AS "dueDate" FROM a WHERE status <> 'rejected' ORDER BY idx, id LIMIT 501`,
       );
       const carriedOver = await rows<ItemRow>(
         tx,
         sql`WITH a AS (${actions(actor.workspaceId, {}, timezone)})
-        SELECT a.id, a.title, a.meeting_id AS "meetingId", a.status, a.due_date::text AS "dueDate" FROM a
+        SELECT a.id, a.title, a.stated_by AS "statedBy", a.meeting_id AS "meetingId", a.status, a.due_date::text AS "dueDate" FROM a
         JOIN meetings earlier ON earlier.id = a.meeting_id AND earlier.workspace_id = ${actor.workspaceId}
         JOIN meetings current ON current.id = ${meetingId} AND current.workspace_id = earlier.workspace_id
         WHERE a.status = 'open' AND earlier.occurred_at < current.occurred_at AND EXISTS (
@@ -402,6 +403,7 @@ export class ProgressService {
 
   /** Fair keyset sweep, bounded to 100 workspaces per minute, including new local dates. */
   async sweep(flags: FeatureFlagService) {
+    void flags; // Dashboard snapshots remain available independently of the retired UI flag.
     const page = await this.db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
       return rows<{ workspace_id: string; needs_refresh: boolean }>(
@@ -413,11 +415,6 @@ export class ProgressService {
       );
     });
     this.cursor = page.length === 100 ? page.at(-1)!.workspace_id : undefined;
-    for (const w of page)
-      if (
-        w.needs_refresh &&
-        (await flags.isEnabled('progress.enabled', { workspaceId: w.workspace_id }))
-      )
-        await this.snapshot(w.workspace_id);
+    for (const w of page) if (w.needs_refresh) await this.snapshot(w.workspace_id);
   }
 }

@@ -22,7 +22,12 @@ if (
     'Automated browser tests require Mailpit; restart dev:full with EMAIL_TRANSPORT=mailpit.',
   );
 const repoRoot = '../..';
+const testBase = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+const testApiPort = process.env.E2E_API_PORT ?? '4000';
 const transcriptionEnv = {
+  API_PORT: testApiPort,
+  WEB_ORIGIN: testBase,
+  BETTER_AUTH_URL: testBase,
   EMAIL_TRANSPORT: 'mailpit',
   SMTP_HOST: '127.0.0.1',
   SMTP_PORT: process.env.MAILPIT_SMTP_PORT ?? '1025',
@@ -78,7 +83,7 @@ export default defineConfig({
           cwd: repoRoot,
           // The smoke test uploads ~11 MiB; 5 MiB parts (the S3 minimum) make that a 3-part upload.
           env: { ...transcriptionEnv, UPLOAD_PART_SIZE_BYTES: String(5 * 1024 * 1024) },
-          url: 'http://localhost:4000/health',
+          url: `http://localhost:${testApiPort}/health`,
           reuseExistingServer: false,
           timeout: 120_000,
         },
@@ -93,9 +98,10 @@ export default defineConfig({
         {
           command: isCI
             ? 'pnpm --filter @meeting-hub/web build && pnpm --filter @meeting-hub/web start'
-            : 'pnpm --filter @meeting-hub/web dev',
+            : `pnpm --filter @meeting-hub/web exec next dev --port ${new URL(testBase).port || '3000'}`,
+          env: { API_INTERNAL_URL: `http://localhost:${testApiPort}` },
           cwd: repoRoot,
-          url: 'http://localhost:3000/sign-in',
+          url: `${testBase}/sign-in`,
           reuseExistingServer: !isCI,
           timeout: 300_000,
         },

@@ -17,7 +17,7 @@ import { csv } from '../../modules/progress';
 import { originOf } from '../caller';
 import { problems, WORKSPACE_ERRORS } from './problems';
 
-const access = { kind: 'workspace', action: 'workspace.read', flag: 'progress.enabled' } as const;
+const access = { kind: 'workspace', action: 'workspace.read' } as const;
 const errors = problems(...WORKSPACE_ERRORS);
 
 export const progressRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (

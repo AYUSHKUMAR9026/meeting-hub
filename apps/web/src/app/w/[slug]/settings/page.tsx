@@ -1,5 +1,6 @@
 'use client';
 
+import { CategorySettings } from '@/components/meetings/category-settings';
 import { ContentPurge } from '@/components/meetings/content-purge';
 import { normalizeTimezone } from '@meeting-hub/contracts';
 import { useRouter } from 'next/navigation';
@@ -79,6 +80,7 @@ export default function GeneralSettingsPage() {
       </CardHeader>
       <CardContent>
         <ContentPurge />
+        <CategorySettings />
         <form onSubmit={(e) => void onSubmit(e)} className="grid max-w-lg gap-4">
           <fieldset disabled={!editable || pending} className="grid gap-4">
             <Label>
