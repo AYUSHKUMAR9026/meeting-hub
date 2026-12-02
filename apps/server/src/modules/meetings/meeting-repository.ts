@@ -21,6 +21,7 @@ import {
   sql,
   type RecordingRow,
   recordings,
+  user,
 } from '@meeting-hub/db';
 
 import type { Database } from '../../lib/db';
@@ -31,6 +32,7 @@ type Executor = Database | Tx;
 export interface Participant {
   id: string;
   displayName: string;
+  userId?: string | null;
 }
 
 export type Recording = RecordingRow;
@@ -136,15 +138,10 @@ export class MeetingRepository {
             : {}),
         })
         .returning({ id: meetings.id });
-      let participantIds = input.participantIds;
-      if (input.mode && input.mode !== 'upload') {
-        const [host] = await tx
-          .select({ id: people.id })
-          .from(people)
-          .where(and(eq(people.workspaceId, workspaceId), eq(people.userId, createdBy)));
-        if (host) participantIds = [...new Set([...participantIds, host.id])];
-      }
-      await insertParticipants(tx, workspaceId, row!.id, participantIds);
+      const hostId = await ensureHost(tx, workspaceId, createdBy);
+      await insertParticipants(tx, workspaceId, row!.id, [
+        ...new Set([...input.participantIds, ...(hostId ? [hostId] : [])]),
+      ]);
       return row!.id;
     });
   }
@@ -202,13 +199,15 @@ export class MeetingRepository {
           updatedAt: new Date(),
         })
         .where(and(visible(workspaceId), eq(meetings.id, id)))
-        .returning({ id: meetings.id });
+        .returning({ id: meetings.id, createdBy: meetings.createdBy });
       if (!row) return false;
       if (patch.participantIds) {
         await assertParticipants(tx, workspaceId, patch.participantIds);
         await tx.delete(meetingParticipants).where(eq(meetingParticipants.meetingId, id));
-        await insertParticipants(tx, workspaceId, id, patch.participantIds);
+        await insertParticipants(tx, workspaceId, id, [...new Set(patch.participantIds)]);
       }
+      const hostId = await ensureHost(tx, workspaceId, row.createdBy);
+      if (hostId) await insertParticipants(tx, workspaceId, id, [hostId]);
       return true;
     });
   }
@@ -361,6 +360,7 @@ export class MeetingRepository {
           meetingId: meetingParticipants.meetingId,
           id: people.id,
           displayName: people.displayName,
+          userId: people.userId,
         })
         .from(meetingParticipants)
         .innerJoin(people, eq(people.id, meetingParticipants.personId))
@@ -380,7 +380,7 @@ export class MeetingRepository {
       ...row,
       participants: participantRows
         .filter((p) => p.meetingId === row.id)
-        .map(({ id, displayName }) => ({ id, displayName })),
+        .map(({ id, displayName, userId }) => ({ id, displayName, userId })),
       recording: recordingRows.find((r) => r.meetingId === row.id) ?? null,
     }));
   }
@@ -454,5 +454,30 @@ async function insertParticipants(
   if (ids.length === 0) return;
   await db
     .insert(meetingParticipants)
-    .values(ids.map((personId) => ({ meetingId, personId, workspaceId })));
+    .values(ids.map((personId) => ({ meetingId, personId, workspaceId })))
+    .onConflictDoNothing();
+}
+
+/** Repair a missing directory entry before adding the creator as an attendee. */
+async function ensureHost(
+  tx: Tx,
+  workspaceId: string,
+  creatorId: string | null,
+): Promise<string | null> {
+  if (!creatorId) return null;
+  const find = () =>
+    tx
+      .select({ id: people.id })
+      .from(people)
+      .where(and(eq(people.workspaceId, workspaceId), eq(people.userId, creatorId)));
+  const [existing] = await find();
+  if (existing) return existing.id;
+  const [creator] = await tx.select({ name: user.name }).from(user).where(eq(user.id, creatorId));
+  if (!creator) return null;
+  await tx
+    .insert(people)
+    .values({ workspaceId, userId: creatorId, displayName: creator.name })
+    .onConflictDoNothing();
+  const [host] = await find();
+  return host!.id;
 }

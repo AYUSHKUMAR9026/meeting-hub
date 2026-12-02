@@ -20,7 +20,7 @@ export function ConsentCheckbox({
       <span>
         I confirm that everyone in this recording agreed to be recorded.
         <span className="block text-xs text-muted-foreground">
-          Your name and the time are stored with the recording.
+          Audio is temporary. Only the PDF and extracted decisions are saved.
         </span>
       </span>
     </label>

@@ -12,7 +12,7 @@ import { GroqTranscriptionProvider } from './modules/transcription';
 import type { Config } from './lib/config';
 import { createDatabase, type DbClient } from './lib/db';
 import type { Logger } from './lib/logger';
-import { type Mailer, SmtpMailer } from './lib/mailer';
+import { type Mailer, createMailer } from './lib/mailer';
 import { createRedis, type Redis } from './lib/redis';
 import { createS3Client } from './lib/s3';
 import { analyzeStep, DocumentService, type LlmProvider } from './modules/analysis';
@@ -216,7 +216,7 @@ export function createApiDeps(
     prefix,
     onError: (err) => logger.warn({ err }, 'step queue error'),
   });
-  const mailer = overrides.mailer ?? new SmtpMailer(config);
+  const mailer = overrides.mailer ?? createMailer(config);
 
   const flags = createFeatureFlagService({ config, db: db.db, logger });
   const audit = new AuditService(db.db, logger.child({ module: 'audit' }));
@@ -243,7 +243,7 @@ export function createApiDeps(
     flags,
     aiProviders,
     mailer,
-    webOrigin: config.WEB_ORIGIN,
+    webOrigin: config.PUBLIC_WEB_URL ?? config.WEB_ORIGIN,
   });
   const processing = buildProcessing(config, {
     db,

@@ -6,6 +6,12 @@ export type { Logger };
 
 /** Field names whose values must never reach logs (meeting content is sensitive). */
 const SENSITIVE_FIELDS = [
+  'SMTP_USER',
+  'SMTP_PASS',
+  'SMTP_PASSWORD',
+  'password',
+  'pass',
+  'html',
   'token',
   'joinToken',
   'webhookBody',

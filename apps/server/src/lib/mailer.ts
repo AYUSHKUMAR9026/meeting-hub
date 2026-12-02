@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import nodemailer, { type Transporter } from 'nodemailer';
 
 import type { Config } from './config';
+import { AppError } from './errors';
 
 export interface MailMessage {
   to: string;
@@ -24,27 +26,60 @@ export class SmtpMailer implements Mailer {
   constructor(
     config: Pick<
       Config,
-      'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_SECURE' | 'SMTP_USER' | 'SMTP_PASSWORD' | 'MAIL_FROM'
+      | 'SMTP_HOST'
+      | 'SMTP_PORT'
+      | 'SMTP_SECURE'
+      | 'SMTP_USER'
+      | 'SMTP_PASSWORD'
+      | 'MAIL_FROM'
+      | 'SMTP_PASS'
+      | 'EMAIL_FROM'
+      | 'EMAIL_TRANSPORT'
+      | 'NODE_ENV'
     >,
+    transport?: Transporter,
   ) {
-    this.transport = nodemailer.createTransport({
-      host: config.SMTP_HOST,
-      port: config.SMTP_PORT,
-      secure: config.SMTP_SECURE,
-      connectionTimeout: 2000,
-      greetingTimeout: 2000,
-      socketTimeout: 2000,
-      ...(config.SMTP_USER ? { auth: { user: config.SMTP_USER, pass: config.SMTP_PASSWORD } } : {}),
-    });
-    this.from = config.MAIL_FROM;
+    if (
+      !transport &&
+      (config.NODE_ENV === 'test' ||
+        process.env.VITEST ||
+        (process.env.CI && activeEmailTransport(config) !== 'mailpit'))
+    )
+      throw new Error('Network email disabled in tests and CI');
+    this.transport =
+      transport ??
+      nodemailer.createTransport({
+        host: activeEmailTransport(config) === 'mailpit' ? '127.0.0.1' : config.SMTP_HOST,
+        port:
+          config.SMTP_PORT === 587 && activeEmailTransport(config) === 'mailpit'
+            ? 1025
+            : config.SMTP_PORT,
+        secure: activeEmailTransport(config) === 'mailpit' ? false : config.SMTP_SECURE,
+        requireTLS: activeEmailTransport(config) === 'smtp' && !config.SMTP_SECURE,
+        connectionTimeout: 2000,
+        greetingTimeout: 2000,
+        socketTimeout: 2000,
+        ...(activeEmailTransport(config) === 'smtp' && config.SMTP_USER
+          ? { auth: { user: config.SMTP_USER, pass: config.SMTP_PASS ?? config.SMTP_PASSWORD } }
+          : {}),
+      });
+    this.from = config.EMAIL_FROM ?? config.MAIL_FROM;
   }
 
-  verify() {
-    return this.transport.verify();
+  async verify() {
+    try {
+      return await this.transport.verify();
+    } catch (err) {
+      throw emailError(err);
+    }
   }
 
   async send(message: MailMessage): Promise<void> {
-    await this.transport.sendMail({ from: this.from, ...message });
+    try {
+      await this.transport.sendMail({ from: this.from, ...message });
+    } catch (err) {
+      throw emailError(err);
+    }
   }
 
   close(): void {
@@ -67,4 +102,66 @@ export class MemoryMailer implements Mailer {
   lastTo(to: string): MailMessage | undefined {
     return this.sent.findLast((m) => m.to === to);
   }
+}
+
+export function activeEmailTransport(config: Pick<Config, 'EMAIL_TRANSPORT' | 'SMTP_HOST'>) {
+  return (
+    config.EMAIL_TRANSPORT ??
+    (config.SMTP_HOST && !['localhost', '127.0.0.1'].includes(config.SMTP_HOST)
+      ? 'smtp'
+      : 'mailpit')
+  );
+}
+
+export function emailError(err: unknown) {
+  if (err instanceof AppError && err.code === 'EMAIL_SEND_FAILED') return err;
+  const e = (err && typeof err === 'object' ? err : {}) as { code?: string; responseCode?: number };
+  const reason =
+    e.code === 'EAUTH'
+      ? 'authentication failed'
+      : e.code === 'ECONNREFUSED'
+        ? 'connection refused'
+        : e.code === 'ETIMEDOUT' || e.code === 'ESOCKET'
+          ? 'connection timed out'
+          : e.responseCode === 421 || e.responseCode === 450 || e.responseCode === 454
+            ? 'rate limited'
+            : 'delivery failed';
+  return new AppError('EMAIL_SEND_FAILED', `Email could not be sent: ${reason}`, {
+    status: 503,
+    expose: true,
+  });
+}
+
+/** Development sink: deliberately never logs message contents. */
+class LogMailer implements Mailer {
+  send(): Promise<void> {
+    return Promise.resolve();
+  }
+  close() {}
+}
+
+export function createMailer(config: ConstructorParameters<typeof SmtpMailer>[0]): Mailer {
+  if (config.NODE_ENV === 'test' || process.env.VITEST) return new MemoryMailer();
+  if (process.env.CI && activeEmailTransport(config) !== 'mailpit')
+    throw new Error('Real SMTP disabled in CI');
+  return activeEmailTransport(config) === 'log' ? new LogMailer() : new SmtpMailer(config);
+}
+
+// Better Auth suppresses callback errors; keep failure state scoped to this request.
+const deliveryState = new AsyncLocalStorage<{ failed: boolean }>();
+export function recordEmailFailure() {
+  const state = deliveryState.getStore();
+  if (state) state.failed = true;
+}
+export function withEmailDelivery<T>(operation: () => Promise<T>): Promise<T> {
+  const state = { failed: false };
+  return deliveryState.run(state, async () => {
+    const result = await operation();
+    if (state.failed)
+      throw new AppError('EMAIL_SEND_FAILED', 'Email could not be sent', {
+        status: 503,
+        expose: true,
+      });
+    return result;
+  });
 }

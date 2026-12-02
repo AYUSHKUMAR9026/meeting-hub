@@ -45,7 +45,28 @@ test('Mailpit invitations survive wrong-account switching, sign-up, verification
   await owner.getByRole('button', { name: 'Create workspace', exact: true }).click();
   await expect(owner.getByRole('heading', { name: workspaceName, exact: true })).toBeVisible();
   const workspacePath = new URL(owner.url()).pathname;
+  await owner.goto(`${workspacePath}/meetings/new`);
+  await expect(owner.getByText('You will be the host', { exact: true })).toBeVisible();
+  await expect(
+    owner.getByText('No other members yet. You can create this meeting alone.'),
+  ).toBeVisible();
+  await expect(owner.getByRole('checkbox', { name: /Invitation Owner/ })).toHaveCount(0);
+  await expect(owner.getByLabel('Invite someone by email')).toBeVisible();
   await owner.goto(`${workspacePath}/settings/members`);
+
+  await owner.route('**/v1/workspaces/*/invitations', async (route) => {
+    if (route.request().method() === 'POST')
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ detail: 'Email could not be sent', code: 'EMAIL_SEND_FAILED' }),
+      });
+    else await route.continue();
+  });
+  await owner.getByLabel('Email', { exact: true }).fill(`failed-${run}@e2e.test`);
+  await owner.getByRole('button', { name: 'Send invitation', exact: true }).click();
+  await expect(owner.getByText('Email could not be sent', { exact: true })).toBeVisible();
+  await owner.unroute('**/v1/workspaces/*/invitations');
 
   for (const existing of [false, true]) {
     const email = `invite-${existing ? 'existing' : 'new'}-${run}@e2e.test`;

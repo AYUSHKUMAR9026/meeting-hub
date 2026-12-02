@@ -55,7 +55,12 @@ async function freePort(start) {
   }
   throw new Error('No free local Mailpit port found.');
 }
-if (['localhost', '127.0.0.1'].includes(process.env.SMTP_HOST) && !mailpitRunning) {
+if (
+  (!process.env.SMTP_HOST ||
+    process.env.EMAIL_TRANSPORT === 'mailpit' ||
+    ['localhost', '127.0.0.1'].includes(process.env.SMTP_HOST)) &&
+  !mailpitRunning
+) {
   const smtp = await freePort(
     Number(process.env.MAILPIT_SMTP_PORT ?? process.env.SMTP_PORT ?? 1025),
   );

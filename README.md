@@ -375,3 +375,22 @@ The optional two-browser room smoke test can use the running Groq/Gemini stack w
 variables using your shell's syntax. This sends the fixture audio to the configured AI
 providers. The test checks recording becomes active before ending the room and downloads
 the generated PDF. Without `E2E_LIVE_AI`, the managed test stack uses fake AI providers.
+
+### Gmail and testing with a second person
+
+Keep SMTP credentials only in ignored `.env.local`; never commit them. Use the Gmail
+settings in `.env.local.example` with a Google app password, then run
+`pnpm email:test person@example.com`. Pending invitations have a **Resend invitation**
+button; resending replaces the link, including invitations previously delivered to Mailpit.
+Automated tests use a memory or mocked transport and CI cannot send real SMTP email.
+Production requires SMTP; `mailpit` and `log` are development only.
+
+For a free temporary public web address, run Cloudflare's quick tunnel:
+`cloudflared tunnel --url http://localhost:3000`. Set `PUBLIC_WEB_URL`, `WEB_ORIGIN`
+and `BETTER_AUTH_URL` to the resulting HTTPS origin and restart `pnpm dev:full`.
+The public origin is included in trusted auth origins; always open the same public
+origin so host-only, SameSite=Lax cookies work. Development keeps secure cookies off;
+production uses Secure cookies and HTTPS. Do not widen cookie domains or disable
+SameSite. This is a temporary development test, not a deployment.
+LiveKit media may also need its public URL and reachable media ports configured;
+tunnelling the web app alone does not expose LiveKit media.

@@ -66,7 +66,7 @@ test('member invitation and two-browser live meeting save a dated PDF without au
     await host.getByRole('button', { name: 'Schedule a meeting', exact: true }).click();
     await host.getByLabel('Title', { exact: true }).fill('Live room ' + stamp);
     await host.getByLabel('Date and time', { exact: true }).fill('2026-11-26T15:00');
-    await host.getByLabel('Invite by email (comma separated)').fill(email);
+    await host.getByLabel('Invite someone by email').fill(email);
     await host.getByRole('checkbox', { name: /agreed to be recorded/ }).check();
     await host.getByRole('button', { name: 'Schedule meeting', exact: true }).click();
     await expect(host).toHaveURL(/\/m\/[0-9a-f-]{36}$/);

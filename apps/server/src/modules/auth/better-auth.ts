@@ -1,3 +1,4 @@
+import { recordEmailFailure } from '../../lib/mailer';
 import {
   account,
   invitation,
@@ -9,7 +10,7 @@ import {
 } from '@meeting-hub/db';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api';
 import { organization } from 'better-auth/plugins';
 
 import type { Config } from '../../lib/config';
@@ -29,6 +30,7 @@ export interface AuthDeps {
     Config,
     | 'NODE_ENV'
     | 'WEB_ORIGIN'
+    | 'PUBLIC_WEB_URL'
     | 'BETTER_AUTH_SECRET'
     | 'BETTER_AUTH_URL'
     | 'GOOGLE_CLIENT_ID'
@@ -71,12 +73,17 @@ export function createAuth(deps: AuthDeps) {
   const { config, mailer, audit } = deps;
   const logger = deps.logger.child({ module: 'auth' });
   const isProduction = config.NODE_ENV === 'production';
-  const webUrl = (path: string) => new URL(path, config.BETTER_AUTH_URL).toString();
+  const webUrl = (path: string) =>
+    new URL(path, config.PUBLIC_WEB_URL ?? config.WEB_ORIGIN).toString();
 
-  // Send without awaiting so response time doesn't reveal whether an account exists.
-  const sendInBackground = (message: MailMessage, kind: string): Promise<void> => {
-    mailer.send(message).catch((err: unknown) => logger.error({ err, kind }, 'email send failed'));
-    return Promise.resolve();
+  // Await delivery so callers never claim that a failed message was sent.
+  const sendEmail = async (message: MailMessage, _kind: string): Promise<void> => {
+    try {
+      await mailer.send(message);
+    } catch {
+      recordEmailFailure();
+      throw new APIError('SERVICE_UNAVAILABLE', { message: 'Email could not be sent' });
+    }
   };
 
   const googleConfigured = Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET);
@@ -86,7 +93,13 @@ export function createAuth(deps: AuthDeps) {
     baseURL: config.BETTER_AUTH_URL,
     basePath: AUTH_BASE_PATH,
     secret: config.BETTER_AUTH_SECRET,
-    trustedOrigins: [...new Set([config.WEB_ORIGIN, new URL(config.BETTER_AUTH_URL).origin])],
+    trustedOrigins: [
+      ...new Set([
+        config.WEB_ORIGIN,
+        new URL(config.BETTER_AUTH_URL).origin,
+        ...(config.PUBLIC_WEB_URL ? [config.PUBLIC_WEB_URL] : []),
+      ]),
+    ],
     telemetry: { enabled: false },
     logger: {
       level: isProduction ? 'warn' : 'info',
@@ -123,6 +136,11 @@ export function createAuth(deps: AuthDeps) {
       enabled: config.RATE_LIMIT_ENABLED,
       window: 60,
       max: 100,
+      customRules: {
+        '/send-verification-email': { window: 60, max: 3 },
+        '/request-password-reset': { window: 60, max: 3 },
+        '/sign-up/email': { window: 60, max: 3 },
+      },
       customStorage: redisRateLimitStorage(deps.redis, logger),
     },
     emailAndPassword: {
@@ -132,14 +150,14 @@ export function createAuth(deps: AuthDeps) {
       maxPasswordLength: 128,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: ({ user: u, url }) =>
-        sendInBackground(passwordResetEmail(u.email, url), 'password_reset'),
+        sendEmail(passwordResetEmail(u.email, url), 'password_reset'),
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       sendVerificationEmail: ({ user: u, url }) =>
-        sendInBackground(verificationEmail(u.email, url), 'verification'),
+        sendEmail(verificationEmail(u.email, url), 'verification'),
     },
     socialProviders: googleConfigured
       ? {
@@ -159,7 +177,7 @@ export function createAuth(deps: AuthDeps) {
         cancelPendingInvitationsOnReInvite: true,
         requireEmailVerificationOnInvitation: true,
         sendInvitationEmail: (data) =>
-          sendInBackground(
+          sendEmail(
             invitationEmail(data.email, webUrl(`/accept-invitation/${data.id}`), {
               workspaceName: data.organization.name,
               inviterName: data.inviter.user.name,

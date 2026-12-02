@@ -12,8 +12,24 @@ const localEnv = fileURLToPath(new URL('../../.env.local', import.meta.url));
 if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 const reuseFull = process.env.E2E_REUSE_FULL === '1';
 const isCI = Boolean(process.env.CI);
+if (
+  reuseFull &&
+  process.env.SMTP_HOST &&
+  !['localhost', '127.0.0.1'].includes(process.env.SMTP_HOST) &&
+  process.env.EMAIL_TRANSPORT !== 'mailpit'
+)
+  throw new Error(
+    'Automated browser tests require Mailpit; restart dev:full with EMAIL_TRANSPORT=mailpit.',
+  );
 const repoRoot = '../..';
 const transcriptionEnv = {
+  EMAIL_TRANSPORT: 'mailpit',
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: process.env.MAILPIT_SMTP_PORT ?? '1025',
+  SMTP_SECURE: 'false',
+  SMTP_USER: '',
+  SMTP_PASS: '',
+  SMTP_PASSWORD: '',
   // Repeated local runs share Redis; abuse limits are covered by integration tests.
   RATE_LIMIT_ENABLED: 'false',
   ROOM_PROVIDER: process.env.E2E_ROOMS === '1' ? 'livekit' : 'fake',
