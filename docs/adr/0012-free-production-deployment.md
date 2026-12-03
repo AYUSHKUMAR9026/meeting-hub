@@ -1,6 +1,6 @@
 # ADR 0012: Free production deployment prerequisite review
 
-Status: Proposed — audio-only capacity spike approved; limits awaiting owner approval
+Status: Accepted — configurable provisional defaults approved; runtime validation in progress
 
 Date checked: 2026-12-03
 
@@ -8,6 +8,11 @@ ADR 0013 explicitly reserved 0012 for deployment. This fills that reservation.
 No production stack, cloud resources, secrets or deployment have been created.
 
 ## Decision gate
+
+The owner subsequently approved the provisional limits as configurable defaults
+and authorized the rest of Phase 11. The original Step 0 gate below is historical;
+it no longer blocks implementation. Production capacity remains provisional until
+measured on the real Oracle ARM VM. See the implementation decisions at the end.
 
 ARM64 image availability passes. Capacity is **not verified** for the requested
 single Always Free VM. Stop before Phase 11 steps 1–8, as requested. The Egress
@@ -212,3 +217,143 @@ These limits are a candidate experiment configuration, **not production capacity
 approval**. Acceptance requires the measurements and soak described in the spike
 README, then an owner decision. The rest of Phase 11 remains deferred. Exact
 Gemini project quotas still require the manual check identified above.
+
+## Phase 11 implementation decisions (2026-12-03)
+
+The owner approved `MAX_CONCURRENT_ROOMS=1`, `MAX_PARTICIPANTS_PER_ROOM=4` and
+`HEAVY_JOB_CONCURRENCY=1` as configurable defaults. The preceding deferral and
+approval statements are superseded. Every memory ceiling has a Compose env setting:
+`WEB_MEMORY=256m`, `API_MEMORY=512m`, `WORKER_MEMORY=1536m`,
+`POSTGRES_MEMORY=1536m`, `REDIS_MEMORY=256m`, `GARAGE_MEMORY=384m`,
+`LIVEKIT_MEMORY=768m`, `EGRESS_MEMORY=2048m`, `CADDY_MEMORY=128m`.
+These are **provisional until measured on the real Oracle ARM VM**. Two-core
+spike runs mark generator CPU contention explicitly; x86 rehearsal is not ARM
+capacity evidence. No feature assumes a measured throughput figure.
+
+Admission and heavy work share a PostgreSQL advisory lock. Room creation holds
+an exclusive transaction lock; heavy jobs hold a shared session lock plus a
+global numbered slot. A worker crash drops the session lock. Rendering uses the
+same gate after TTL cleanup, so a live call never suspends hard expiry. Backups
+take an exclusive session lock and pause application writers for DB/PDF consistency.
+Connection-loss races remain a reason for conservative CPU headroom and bounded
+job timeouts. A waiting-list entry is a 30-minute availability watch, not a FIFO
+slot reservation; it carries only IDs, is opt-in and never auto-joins a room.
+
+Workspace quota admission reserves the configured maximum room/upload minutes
+per meeting per UTC month under a workspace lock. Failed/deleted meetings do not
+refund the reservation, preventing delete/retry quota bypass. This conservative
+policy may consume allowance sooner than actual meeting durations. Owners see
+the configured allowance; an operator can adjust it. Provider-specific weighted
+quotas and “waiting for free quota” remain independent. Uploads default to 256 MiB
+in generated production configuration.
+
+Production uses SMTP, secure cookies, a single trusted Caddy hop, exact public
+origins and invite-only signup by default. New-user database hooks cover both
+password and OAuth registration. Account deletion requires transferring/deleting
+owned workspaces. Owner-only JSON export contains workspace records and authenticated
+PDF links and is bounded by the export-size setting; larger exports need operator
+handling. Dev introspection is unregistered and asserted absent at startup.
+
+Caddy is built with commit-pinned
+[rate limiting](https://github.com/mholt/caddy-ratelimit) and
+[layer-4 TLS](https://github.com/mholt/caddy-l4) modules, both open source.
+The layer-4 commit requires Caddy 2.11.7 and Go 1.26.9, so implementation upgrades
+the initial 2.10.2 candidate to **2.11.7**, pins the Go toolchain, and uses the same
+Caddy version in the spike. Registry indexes checked 2026-12-03 contain amd64 and
+arm64 for both `caddy:2.11.7` and `caddy:2.11.7-builder`. ARM64 child digests are
+`sha256:cc447f149425221422153c6cdf33a123b3f458839679f950298f68a690a54a5b`
+and `sha256:3b407e6dffa0659c879c41185683a5010378680b912e51d509e9d1a7a9740d89`
+respectively. The requirement is recorded in the
+[pinned module's go.mod](https://github.com/mholt/caddy-l4/blob/43be9fd9ad2d5f617b88b37cd2d3c0b58f9e7900/go.mod).
+It terminates HTTPS and TURN TLS 5349; LiveKit receives unencrypted TURN on its
+internal 5349 port, as specified in the
+[v1.9.11 configuration](https://github.com/livekit/livekit/blob/v1.9.11/config-sample.yaml).
+ICE/TCP 7881 and UDP 50000–50100 remain direct encrypted media ports, an explicit
+exception to the sole-public-entry requirement. Browser CSP permits inline
+Next.js bootstrap/style code; a nonce-based stricter policy is future hardening.
+Postgres performs root volume initialization then drops to its database user;
+other long-running services use explicit non-root IDs. The operator-only volume
+initializer is intentionally root. Optional Turnstile is not enabled.
+
+Free supporting services checked 2026-12-03:
+
+- [Brevo Free: 300 emails/day](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan);
+  app default 250/day leaves operational headroom. Its
+  [DNS instructions](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC)
+  require account-specific DKIM/verification and DMARC; shared-IP SPF is handled
+  by Brevo, not an invented customer-domain TXT include. Sender approval for a
+  free subdomain must be confirmed manually; no paid fallback is assumed.
+- [dynv6 free hostnames](https://dynv6.com/) with
+  [A/CNAME/TXT support](https://dynv6.github.io/api-spec/) allow separate room,
+  storage and TURN hostnames plus mail authentication records without a purchase.
+- Oracle Object Storage off the VM is the selected free backup target. The runbook
+  uses the previously verified 20 GB/50,000-request free-only allowance and a
+  conservative 15 GB backup budget; account-wide usage must also fit.
+- [UptimeRobot](https://uptimerobot.com/pricing/) is an optional free HTTPS/email
+  monitor; select only currently free features. No monitoring account was accessed.
+
+Encrypted snapshots contain pg_dump, PDFs and checksums, never temporary audio.
+They retain seven successful snapshots, verify uploaded ciphertext by download,
+and stop on storage-budget overflow. Recovery identities remain offline. A fresh
+isolated-container restore test verifies schema and PDF checksums. A restored
+service must reapply deletions since the snapshot before exposing data. Suggested
+rebuild RTO 60–120 minutes excludes Oracle capacity waiting and is an estimate.
+
+### Short threat model
+
+| Surface          | Threat / mitigation                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Share links      | Bearer-token leakage: no token/body logs, no-store/referrer policy, expiry/revocation and Caddy/API limits.                                                                     |
+| Uploads          | Storage exhaustion/hostile media: bounded multipart requests and total size, workspace reservations, FFmpeg protocol/demuxer allowlists and serial heavy jobs.                  |
+| Rooms            | Resource exhaustion/unconsented capture: atomic global admission, participant caps, short scoped tokens, consent and audio Track Egress only in production.                     |
+| Third-party AI   | Content disclosure, quota exhaustion: workspace opt-in, provider disclosure, free-only selections, weighted quotas and immutable 48-hour audio expiry.                          |
+| Webhooks         | Forgery/replay: internal URL, signature/age validation and idempotent receipts; no public webhook proxy is needed.                                                              |
+| Invitations/auth | Abuse/takeover: invitation-bound account creation, verification, SMTP budgets, secure cookies, trusted origin/proxy and exact owner controls.                                   |
+| Backups/host/CI  | Data loss or credential theft: encrypted off-VM snapshots, isolated restore drill, restricted deploy key/host pinning, scans, log rotation and documented reclamation recovery. |
+
+Validation outcomes, remaining failures and remote CI status must be recorded in
+the final phase report. Nothing in this ADR claims a cloud deployment or measured
+Oracle capacity. No real cloud account or user content was used during development.
+
+### Local validation and dependency hardening
+
+The Windows Docker Desktop Linux engine was started for disposable local tests;
+no existing application containers or user data were changed. The amd64 local
+production-mode rehearsal reached healthy web/API/worker/PG/Redis/Garage/LiveKit/
+Egress/Caddy and passed HTTPS signup, signin, workspace/meeting creation, protected
+readiness and disabled dev routes. It uses a synthetic TLS SMTP fixture, Caddy's
+internal CA and loopback ports 18080/18443/15349. On Windows, only certificate
+revocation lookup is disabled for this private CA; certificate and hostname
+validation remain enabled. Native ARM64 CI rehearsal is configured separately;
+it does not substitute for the real-Oracle capacity measurement.
+
+Egress v1.15.0 runs as its upstream `egress` account, observed UID 1001/GID 0,
+not the Node app's UID 1000. Its temp volume and config permissions match that
+identity. Garage's admin token is scoped under `[admin]`. Rehearsal preserves the
+tools Compose profile when resolving configuration, so migrations remain present.
+
+The encrypted fresh-container restore test passed with a synthetic dump, PDF
+checksums and restored row counts. Offline operator tests cover invalid tags,
+approved defaults and rollback to the last healthy release without reversing a
+migration. Focused API checks cover signup modes, SMTP budgets, account deletion,
+capacity reservations and authorization. Exact public development fixtures are
+allowlisted for Gitleaks by value only; no file paths are excluded, and startup
+validation rejects those same values.
+
+The security audit required Next.js/eslint-config-next **16.4.1**, Zod **4.6.6**
+and compatible transitive security overrides. The shadcn generator is a build/dev
+dependency, not a production server dependency; its Tailwind CSS is compiled at
+build time. Production audit after these changes reports **0 high, 0 critical,
+18 moderate and 5 low** findings. Lower-severity findings remain review work and
+are not described as a clean vulnerability scan. Minimum patched versions are
+supported by [Next.js](https://github.com/advisories/GHSA-2464-fhr4-w9xw),
+[Zod](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) and
+[cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) advisories.
+
+App images pin Node **24.21.0** and multi-arch base index
+`sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1`.
+Its registry index includes amd64 and arm64. Image scanning uses Trivy **0.77.0**;
+secret scanning uses Gitleaks **8.30.1**, both verified stable upstream releases
+with amd64/arm64 registry manifests on 2026-12-03. Release images are scanned
+before the SSH deploy job. No version tag or real-server deployment was triggered
+by the coding agent; publishing/deploying a release remains an operator action.
