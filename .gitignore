@@ -21,9 +21,29 @@ coverage/
 .env.*
 !.env.example
 !.env.local.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.agekey
+credentials.json
+.secrets/
 
 # logs / OS / editors
 *.log
+*.log.*
+*.out
+*.err
+*.stdout
+*.stderr
+*.pid
+*.pid.lock
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*.swo
 .DS_Store
 Thumbs.db
 .idea/
