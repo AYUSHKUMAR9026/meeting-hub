@@ -206,6 +206,11 @@ export const configSchema = z
     if (c.NODE_ENV === 'production') {
       const reject = (key: string, message: string) =>
         ctx.addIssue({ code: 'custom', path: [key], message });
+      if (c.FEATURE_FLAGS_OVERRIDE['transcription.per_track_speakers'] !== true)
+        reject(
+          'FEATURE_FLAGS_OVERRIDE',
+          'production requires transcription.per_track_speakers=true',
+        );
       for (const key of [
         'BETTER_AUTH_SECRET',
         'LIVEKIT_API_SECRET',

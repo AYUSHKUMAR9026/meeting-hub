@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig, ConfigError } from '../src/lib/config';
 const secret = () => randomBytes(32).toString('hex');
 const valid = () => ({
+  FEATURE_FLAGS_OVERRIDE: 'transcription.per_track_speakers=true',
   NODE_ENV: 'production',
   ROOM_PROVIDER: 'livekit',
   TRANSCRIPTION_PROVIDER: 'groq',

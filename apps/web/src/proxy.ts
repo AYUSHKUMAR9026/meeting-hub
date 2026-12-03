@@ -6,7 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server';
  * API enforces every permission regardless of what the UI shows.
  */
 const SESSION_COOKIES = ['mh.session_token', '__Secure-mh.session_token'];
-const PROTECTED_PREFIXES = ['/w/', '/onboarding', '/accept-invitation/'];
+const PROTECTED_PREFIXES = ['/w/', '/onboarding', '/accept-invitation/', '/account', '/operations'];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
