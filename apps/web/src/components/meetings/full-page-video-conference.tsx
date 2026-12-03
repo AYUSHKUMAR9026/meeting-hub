@@ -70,8 +70,9 @@ export function FullPageVideoConference({ recording, onLeave }: Props) {
       showControls();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && fallbackFullscreen) {
+      if (event.key === 'Escape') {
         setFallbackFullscreen(false);
+        if (document.fullscreenElement === container) void document.exitFullscreen();
         showControls();
       }
     };

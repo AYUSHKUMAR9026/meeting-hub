@@ -74,6 +74,11 @@ describe('mocked SMTP across API delivery paths', () => {
             url: request.url,
             payload: request.payload,
           });
+          if (request.url.endsWith('/invitations')) {
+            expect(result.statusCode).toBe(201);
+            expect(result.json()).toMatchObject({ deliveryStatus: 'not_sent' });
+            continue;
+          }
           expect(result.statusCode).toBe(503);
           expect(
             result.json<{ detail: string }>().detail.startsWith('Email could not be sent'),

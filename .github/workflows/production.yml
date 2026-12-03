@@ -20,7 +20,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - run: sudo apt-get update && sudo apt-get install -y age
       - run: python3 deploy/test_ops.py
-      - run: python3 deploy/rehearse.py
+      - run: sudo python3 deploy/rehearse.py
       - run: python3 deploy/restore-smoke.py
       - name: Scan runtime images
         run: |

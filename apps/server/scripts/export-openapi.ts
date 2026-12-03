@@ -26,6 +26,7 @@ const config = loadConfig({
   BETTER_AUTH_SECRET: 'placeholder-secret-for-openapi-export-only',
   BETTER_AUTH_URL: 'http://localhost:3000',
   SMTP_HOST: 'localhost',
+  EMAIL_TRANSPORT: 'mailpit',
 });
 const logger = createLogger({ ...config, NODE_ENV: 'production' });
 const deps = createApiDeps(config, logger);

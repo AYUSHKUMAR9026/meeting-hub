@@ -87,7 +87,9 @@ test('Mailpit invitations survive wrong-account switching, sign-up, verification
     }
     await owner.getByLabel('Email', { exact: true }).fill(email);
     await owner.getByRole('button', { name: 'Send invitation', exact: true }).click();
-    await expect(owner.getByRole('cell', { name: `${email} pending`, exact: true })).toBeVisible();
+    await expect(
+      owner.getByRole('row').filter({ hasText: email }).getByText('pending', { exact: true }),
+    ).toBeVisible();
     const link = await linkFromEmail(email, 'invited you');
     const invitationPath = new URL(link).pathname;
 
