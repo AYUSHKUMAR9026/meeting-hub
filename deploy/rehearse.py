@@ -116,6 +116,7 @@ def main(build=True):
 if __name__ == '__main__':
     import sys
     try: main('--skip-build' not in sys.argv)
-    except Exception:
+    except Exception as error:
+        print('Failure type: ' + type(error).__name__ + '; classification: ' + json.dumps(ops.LAST_FAILURE))
         print('Rehearsal failed. No config, secrets, credentials or response content emitted.')
         raise SystemExit(1)

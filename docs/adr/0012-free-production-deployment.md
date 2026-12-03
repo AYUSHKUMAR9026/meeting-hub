@@ -5,7 +5,8 @@ Status: Accepted — configurable provisional defaults approved; runtime validat
 Date checked: 2026-12-03
 
 ADR 0013 explicitly reserved 0012 for deployment. This fills that reservation.
-No production stack, cloud resources, secrets or deployment have been created.
+Production code is implemented. No real cloud resources, real secrets or server
+deployment have been created.
 
 ## Decision gate
 
@@ -344,7 +345,7 @@ The security audit required Next.js/eslint-config-next **16.4.1**, Zod **4.6.6**
 and compatible transitive security overrides. The shadcn generator is a build/dev
 dependency, not a production server dependency; its Tailwind CSS is compiled at
 build time. Production audit after these changes reports **0 high, 0 critical,
-18 moderate and 5 low** findings. Lower-severity findings remain review work and
+17 moderate and 5 low** findings. Lower-severity findings remain review work and
 are not described as a clean vulnerability scan. Minimum patched versions are
 supported by [Next.js](https://github.com/advisories/GHSA-2464-fhr4-w9xw),
 [Zod](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) and
@@ -357,3 +358,28 @@ secret scanning uses Gitleaks **8.30.1**, both verified stable upstream releases
 with amd64/arm64 registry manifests on 2026-12-03. Release images are scanned
 before the SSH deploy job. No version tag or real-server deployment was triggered
 by the coding agent; publishing/deploying a release remains an operator action.
+
+### Final CI and image hardening
+
+CI rehearsal runs with sudo because the actual operator configuration deliberately
+creates root-owned service files. Schema generation selects local Mailpit without
+making an SMTP connection. Invitation delivery failures retain the invitation and
+explicitly return `not_sent`; regression checks assert that persisted outcome.
+The outgoing SMTP budget is shared by all mailer callers and fails closed when
+Redis is unavailable.
+
+Runtime images apply Alpine security updates and omit npm, which is unnecessary
+for the compiled application. Better Auth's optional drizzle-kit and Vitest peers
+are removed from its dependency graph; workspace development tools remain available
+in development. This prevents promotion of CLI/test binaries into runtime images.
+
+Caddy uses Go 1.26.11, smallstep crypto v0.92.1, and the exact upstream smallstep
+certificates security commit `0626075584ac8cd560bcbe542fa46135ccc18b7e`.
+The certificates override is a pinned upstream commit rather than a tagged release;
+review and replace it with a released dependency when available. It removes the
+legacy go-jose v3 dependency, for which the RSA JWK denial-of-service advisory
+has no patched v3 release. Sources checked 2026-12-03:
+[Go release notes](https://go.dev/doc/devel/release),
+[go-jose advisory](https://github.com/advisories/GHSA-mgcc-cww5-fp2q),
+[certificates security commit](https://github.com/smallstep/certificates/commit/0626075584ac8cd560bcbe542fa46135ccc18b7e),
+[crypto v0.92.1](https://github.com/smallstep/crypto/releases/tag/v0.92.1).

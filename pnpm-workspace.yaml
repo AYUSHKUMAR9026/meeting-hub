@@ -3,6 +3,9 @@ packages:
   - packages/*
 # Minimum security fixes for production and build transitive dependencies (ADR 0012).
 overrides:
+  # Better Auth's optional CLI/test integrations must not promote workspace dev tools into runtime.
+  'better-auth>drizzle-kit': '-'
+  'better-auth>vitest': '-'
   '@modelcontextprotocol/sdk@>=1.0.0 <1.32.0': '1.32.0'
   'zod@>=4.0.0 <4.6.6': '4.6.6'
   'next@>=16.0.0 <16.4.1': '16.4.1'
