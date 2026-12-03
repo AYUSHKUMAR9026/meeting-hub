@@ -27,6 +27,9 @@ export const systemRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, {
   app.get(
     '/ready',
     {
+      config: {
+        access: { kind: deps.config.NODE_ENV === 'production' ? 'authenticated' : 'public' },
+      },
       schema: {
         tags: ['system'],
         summary: 'Readiness probe',

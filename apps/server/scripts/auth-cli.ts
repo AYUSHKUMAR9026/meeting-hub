@@ -21,6 +21,8 @@ export const auth = createAuth({
     BETTER_AUTH_URL: 'http://localhost:3000',
     BETTER_AUTH_SECRET: 'schema-generation-only-secret-0123456789',
     RATE_LIMIT_ENABLED: false,
+    SIGNUP_MODE: 'open',
+    EMAIL_DAILY_LIMIT: 250,
   },
   db,
   redis: {} as Redis,

@@ -277,6 +277,10 @@ export function createApiDeps(
     flags,
   });
   const { meetings, uploads } = createMeetingServices({
+    quota: {
+      minutes: config.WORKSPACE_MONTHLY_MINUTES,
+      maxDurationMinutes: Math.ceil(config.MAX_DURATION_SECONDS / 60),
+    },
     db: db.db,
     storage,
     audit,

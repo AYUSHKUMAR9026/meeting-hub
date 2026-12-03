@@ -2,6 +2,7 @@ import { DelayedError, UnrecoverableError, Worker } from 'bullmq';
 import { z } from 'zod';
 
 import { RetryableError } from '../lib/errors';
+import type { CapacityGate } from '../lib/capacity';
 import type { Logger } from '../lib/logger';
 import { bullConnection } from '../lib/redis';
 import type { PipelineDriver, StepRegistry } from '../modules/processing';
@@ -15,6 +16,8 @@ import {
 const stepJobData = z.object({ runId: z.uuid(), step: z.string().min(1).max(100) });
 
 export interface ProcessingWorkersDeps {
+  capacity?: CapacityGate;
+  deferred?: (runId: string, waiting: boolean) => Promise<void>;
   redisUrl: string;
   prefix?: string;
   logger: Logger;
@@ -43,7 +46,17 @@ export function startProcessingWorkers(deps: ProcessingWorkersDeps): ProcessingW
         const parsed = stepJobData.safeParse(job.data);
         if (!parsed.success)
           throw new UnrecoverableError('INVALID_JOB_DATA: step job needs runId and step');
-        const result = await deps.driver.processJob(parsed.data);
+        const guarded = deps.capacity
+          ? await deps.capacity.run(() => deps.driver.processJob(parsed.data))
+          : null;
+        if (guarded?.busy) {
+          await deps.deferred?.(parsed.data.runId, true);
+          await job.moveToDelayed(Date.now() + 15000, token);
+          throw new DelayedError();
+        }
+        await deps.deferred?.(parsed.data.runId, false);
+        const result =
+          guarded && !guarded.busy ? guarded.value : await deps.driver.processJob(parsed.data);
         if (result === 'retry') {
           // The driver recorded the failure; this makes BullMQ retry with the step's backoff.
           throw new RetryableError('STEP_RETRY', `step ${parsed.data.step} will be retried`);

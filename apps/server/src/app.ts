@@ -1,4 +1,5 @@
 import { readinessRoutes } from './http/routes/readiness';
+import { operationsRoutes } from './http/routes/operations';
 import { resultRoutes } from './http/routes/results';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
@@ -48,6 +49,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
       disableRequestLogging: (req) => skipRequestLog(req.url),
     }),
     return503OnClosing: true,
+    bodyLimit: config.BODY_LIMIT_BYTES,
     // The API sits behind the web app's same-origin proxy (ADR 0002). Next.js forwards the
     // X-Forwarded-For it received (e.g. from a load balancer) without adding to it, so trusting
     // exactly the configured hops makes request.ip the client's address for rate limits and audit.
@@ -127,6 +129,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   });
 
   await app.register(systemRoutes, { deps });
+  await app.register(operationsRoutes, { deps });
   await app.register(authRoutes, { deps });
   await app.register(meRoutes, { deps });
   await app.register(workspaceRoutes, { deps });
@@ -147,6 +150,11 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     app.get('/openapi.json', { schema: { hide: true } }, () => app.swagger());
   }
 
+  if (
+    config.NODE_ENV === 'production' &&
+    app.routeCatalog.some((r) => ['/openapi.json', '/v1/system/flags'].includes(r.url))
+  )
+    throw new Error('Development routes must not be registered in production');
   return app;
 }
 import { dashboardRoutes } from './http/routes/dashboard';

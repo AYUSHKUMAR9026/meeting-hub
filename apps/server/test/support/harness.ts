@@ -36,6 +36,10 @@ export interface TestApp {
 export function testEnv(env: Record<string, string> = {}): Record<string, string> {
   return {
     NODE_ENV: 'test',
+    SIGNUP_MODE: 'open',
+    MAX_CONCURRENT_ROOMS: '100',
+    MAX_PARTICIPANTS_PER_ROOM: '100',
+    WORKSPACE_MONTHLY_MINUTES: '100000',
     // Extraction fixtures are deliberately short. Guard regressions explicitly test 20.
     ANALYSIS_MIN_WORDS: '1',
     WEB_ORIGIN,

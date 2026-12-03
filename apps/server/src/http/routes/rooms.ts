@@ -42,6 +42,67 @@ export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
     (req) => deps.rooms.start(workspaceActorOf(req), req.params.id, req.body.recordingEnabled),
   );
   app.post(
+    '/v1/meetings/:id/room/wait',
+    {
+      config: { ...config, access: { ...config.access, action: 'meeting.update_any' } },
+      schema: {
+        params: meetingParamsSchema,
+        response: { 200: z.object({ waiting: z.boolean() }) },
+      },
+    },
+    async (req) => {
+      const actor = workspaceActorOf(req);
+      const view = await deps.rooms.view(actor, req.params.id);
+      if (!view.canHost) throw new Error('Only the host can request a room');
+      await deps.redis.set(
+        `meeting-hub:room-wait:${req.params.id}:${actor.userId}`,
+        '1',
+        'EX',
+        1800,
+      );
+      return { waiting: true };
+    },
+  );
+  app.get(
+    '/v1/meetings/:id/capacity',
+    {
+      config: {
+        access: {
+          kind: 'workspace',
+          action: 'meeting.read',
+          workspaceFrom: 'meeting',
+        },
+      },
+      schema: {
+        params: meetingParamsSchema,
+        response: {
+          200: z.object({
+            live: z.boolean(),
+            waiting: z.boolean(),
+            maxRooms: z.number(),
+            maxParticipants: z.number(),
+            monthlyMinutes: z.number(),
+            maxUploadBytes: z.number(),
+          }),
+        },
+      },
+    },
+    async (req) => {
+      const actor = workspaceActorOf(req);
+      const live = await deps.db.pool.query(
+        'select 1 from room_sessions where ended_at is null limit 1',
+      );
+      return {
+        live: !!live.rowCount,
+        waiting: !!(await deps.redis.get(`meeting-hub:room-wait:${req.params.id}:${actor.userId}`)),
+        maxRooms: deps.config.MAX_CONCURRENT_ROOMS,
+        maxParticipants: deps.config.MAX_PARTICIPANTS_PER_ROOM,
+        monthlyMinutes: deps.config.WORKSPACE_MONTHLY_MINUTES,
+        maxUploadBytes: deps.config.MAX_UPLOAD_BYTES,
+      };
+    },
+  );
+  app.post(
     '/v1/meetings/:id/room/join',
     {
       config,

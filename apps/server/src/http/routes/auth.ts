@@ -17,6 +17,8 @@ const EXPOSED: readonly (readonly [string, string])[] = [
   ['POST', '/sign-in/email'],
   ['POST', '/sign-in/social'],
   ['POST', '/sign-out'],
+  ['POST', '/delete-user'],
+  ['GET', '/delete-user/callback'],
   ['GET', '/get-session'],
   ['GET', '/verify-email'],
   ['POST', '/send-verification-email'],

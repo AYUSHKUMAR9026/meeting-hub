@@ -8,3 +8,4 @@ export * from './sharing';
 export * from './transcription';
 export * from './workspaces';
 export * from './dashboard';
+export * from './capacity';

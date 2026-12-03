@@ -1,3 +1,4 @@
+import { reserveMinutes } from '../../lib/capacity';
 import {
   and,
   asc,
@@ -108,7 +109,10 @@ const meetingColumns = {
  * which act on ids they got from the database itself.
  */
 export class MeetingRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private quota?: { minutes: number; maxDurationMinutes: number },
+  ) {}
 
   /** The workspace of a visible meeting, but only if `userId` is a member of it. */
   async workspaceIdForMember(meetingId: string, userId: string): Promise<string | null> {
@@ -257,6 +261,14 @@ export class MeetingRepository {
   ): Promise<Recording> {
     return this.db.transaction(async (tx) => {
       const row = { ...values, kind: 'original' as const, status: 'uploading' as const };
+      if (this.quota)
+        await reserveMinutes(
+          tx,
+          values.workspaceId,
+          values.meetingId,
+          this.quota.maxDurationMinutes,
+          this.quota.minutes,
+        );
       const [saved] = replacing
         ? await tx
             .update(recordings)
