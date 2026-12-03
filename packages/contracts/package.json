@@ -16,7 +16,7 @@
     "format:check": "prettier --check . --ignore-path ../../.prettierignore --ignore-path ../../.gitignore"
   },
   "dependencies": {
-    "zod": "4.6.5"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@meeting-hub/config": "workspace:*",

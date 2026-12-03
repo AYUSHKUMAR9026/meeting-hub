@@ -2,9 +2,9 @@
 # Meeting Hub server image: one image, three commands — api | worker | migrate.
 # Build from the repo root: docker build -f infra/docker/server.Dockerfile -t meeting-hub-server .
 
-ARG NODE_VERSION=24
+ARG NODE_VERSION=24.21.0
 
-FROM node:${NODE_VERSION}-alpine AS base
+FROM node:${NODE_VERSION}-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN npm install -g pnpm@12.8.1 && npm cache clean --force
 WORKDIR /repo
@@ -28,7 +28,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm --filter @meeting-hub/server deploy --prod --legacy /out
 
 # --- Runtime -----------------------------------------------------------------
-FROM node:${NODE_VERSION}-alpine AS runtime
+FROM node:${NODE_VERSION}-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # ffmpeg/ffprobe for the worker's prepare_media step (distro package; ADR 0004). Same image runs
