@@ -178,6 +178,22 @@ export default function GeneralSettingsPage() {
             </Button>
           )}
         </form>
+        {can('workspace.delete') && (
+          <a className="underline" href={`/v1/workspaces/${workspace.id}/export`}>
+            Export workspace JSON and PDF links
+          </a>
+        )}
+        <p className="flex gap-4">
+          <a className="underline" href="/account">
+            Account deletion
+          </a>
+          <a className="underline" href="/privacy">
+            Privacy
+          </a>
+          <a className="underline" href="/terms">
+            Terms
+          </a>
+        </p>
         <DeleteWorkspace />
       </CardContent>
     </Card>
