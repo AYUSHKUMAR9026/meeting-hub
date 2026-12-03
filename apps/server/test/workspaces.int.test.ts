@@ -148,6 +148,7 @@ describe('workspaces, members and invitations', () => {
         payload: { email: inviteeEmail, role: 'member' },
       });
       expect(res.statusCode, res.body).toBe(201);
+      expect(res.json()).toMatchObject({ deliveryStatus: 'smtp' });
       invitationId = res.json<{ id: string }>().id;
 
       const link = await linkFromEmail(t, inviteeEmail);
@@ -159,8 +160,38 @@ describe('workspaces, members and invitations', () => {
         url: `/v1/workspaces/${workspaceId}/invitations`,
       });
       expect(pending.json<{ invitations: { id: string }[] }>().invitations).toContainEqual(
-        expect.objectContaining({ id: invitationId, email: inviteeEmail, role: 'member' }),
+        expect.objectContaining({
+          id: invitationId,
+          email: inviteeEmail,
+          role: 'member',
+          deliveryStatus: 'smtp',
+        }),
       );
+    });
+
+    it('returns and persists an explicit not-sent result when SMTP delivery fails', async () => {
+      const email = uniqueEmail('undelivered');
+      const send = vi
+        .spyOn(t.mailer, 'send')
+        .mockRejectedValue(new Error('sanitized mock failure'));
+      try {
+        const response = await call(t, owner, {
+          method: 'POST',
+          url: `/v1/workspaces/${workspaceId}/invitations`,
+          payload: { email, role: 'member' },
+        });
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toMatchObject({ email, deliveryStatus: 'not_sent' });
+        const pending = await call(t, owner, {
+          method: 'GET',
+          url: `/v1/workspaces/${workspaceId}/invitations`,
+        });
+        expect(
+          pending.json<{ invitations: { email: string; deliveryStatus: string }[] }>().invitations,
+        ).toContainEqual(expect.objectContaining({ email, deliveryStatus: 'not_sent' }));
+      } finally {
+        send.mockRestore();
+      }
     });
 
     it('lets the invitee sign up, see and accept the invitation', async () => {
@@ -241,8 +272,8 @@ describe('workspaces, members and invitations', () => {
         .mockRejectedValue(new Error('private-smtp-credential'));
       try {
         const failed = await send();
-        expect(failed.statusCode).toBe(503);
-        expect(failed.json<{ detail: string }>().detail).toContain('Email could not be sent');
+        expect(failed.statusCode).toBe(201);
+        expect(failed.json()).toMatchObject({ email, deliveryStatus: 'not_sent' });
         expect(JSON.stringify(t.logLines).includes('private-smtp-credential')).toBe(false);
       } finally {
         spy.mockRestore();

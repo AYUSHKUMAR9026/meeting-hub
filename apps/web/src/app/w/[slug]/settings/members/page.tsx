@@ -116,7 +116,7 @@ function InviteCard({ onInvited }: { onInvited: () => void }) {
     setPending(true);
     setError(null);
     const email = formValue(form, 'email');
-    const { error: apiError } = await api.POST('/v1/workspaces/{wid}/invitations', {
+    const { data, error: apiError } = await api.POST('/v1/workspaces/{wid}/invitations', {
       params: { path: { wid: workspace.id } },
       body: {
         email,
@@ -129,7 +129,11 @@ function InviteCard({ onInvited }: { onInvited: () => void }) {
       setError(problemMessage(apiError, 'Could not send the invitation.'));
       return;
     }
-    toast.success(`Invitation sent to ${email}`);
+    if (data?.deliveryStatus === 'mailpit')
+      toast.warning('Captured by local Mailpit; not delivered to a real inbox');
+    else if (data?.deliveryStatus === 'not_sent') toast.error('Invitation created; email not sent');
+    else if (data?.deliveryStatus === 'smtp') toast.success(`Sent via SMTP to ${email}`);
+    else toast.message('Invitation created; delivery status is unavailable');
     formElement.reset();
     onInvited();
   }
@@ -277,7 +281,14 @@ function PendingInvitations({
   invitations,
   onChanged,
 }: {
-  invitations: { id: string; email: string; role: string; expiresAt: string; status: string }[];
+  invitations: {
+    id: string;
+    email: string;
+    role: string;
+    expiresAt: string;
+    status: string;
+    deliveryStatus: string;
+  }[];
   onChanged: () => void;
 }) {
   const workspace = useWorkspace();
@@ -287,12 +298,17 @@ function PendingInvitations({
   async function resend(invitation: { id: string; email: string; role: string }) {
     setResending(invitation.id);
     try {
-      const { error } = await api.POST('/v1/workspaces/{wid}/invitations', {
+      const { data, error } = await api.POST('/v1/workspaces/{wid}/invitations', {
         params: { path: { wid: workspace.id } },
         body: { email: invitation.email, role: invitation.role as WorkspaceRole },
       });
-      if (error) toast.error('Email could not be sent');
-      else toast.success('Invitation sent');
+      if (error) toast.error('Invitation email could not be sent');
+      else if (data?.deliveryStatus === 'mailpit')
+        toast.warning('Captured by local Mailpit; not delivered to a real inbox');
+      else if (data?.deliveryStatus === 'not_sent')
+        toast.error('Invitation created; email not sent');
+      else if (data?.deliveryStatus === 'smtp') toast.success('Sent via SMTP');
+      else toast.message('Invitation created; delivery status is unavailable');
     } catch {
       toast.error('Email could not be sent');
     } finally {
@@ -330,9 +346,20 @@ function PendingInvitations({
           <TableRow key={invitation.id}>
             <TableCell>
               {invitation.email}{' '}
-              <Badge variant="secondary">
-                {invitation.status === 'rejected' ? 'declined' : invitation.status}
-              </Badge>
+              <span className="ml-2 inline-flex flex-wrap gap-1">
+                <Badge variant="secondary">
+                  {invitation.status === 'rejected' ? 'declined' : invitation.status}
+                </Badge>
+                <Badge variant={invitation.deliveryStatus === 'smtp' ? 'outline' : 'destructive'}>
+                  {invitation.deliveryStatus === 'smtp'
+                    ? 'Sent via SMTP'
+                    : invitation.deliveryStatus === 'mailpit'
+                      ? 'Captured by local Mailpit; not delivered to a real inbox'
+                      : invitation.deliveryStatus === 'not_sent'
+                        ? 'Email not sent'
+                        : 'Delivery status unavailable'}
+                </Badge>
+              </span>
             </TableCell>
             <TableCell>
               <Badge variant="outline">{invitation.role}</Badge>

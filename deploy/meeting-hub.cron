@@ -1,0 +1,5 @@
+# Install in /etc/cron.d/meeting-hub; all output is sanitized numeric/status diagnostics.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 2 * * * root flock -n /run/meeting-hub-backup.lock python3 /opt/meeting-hub/deploy/ops.py backup >> /var/log/meeting-hub-ops.log 2>&1
+*/5 * * * * root flock -n /run/meeting-hub-monitor.lock python3 /opt/meeting-hub/deploy/ops.py monitor >> /var/log/meeting-hub-ops.log 2>&1

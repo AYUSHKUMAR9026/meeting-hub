@@ -128,6 +128,7 @@ export const invitationSchema = z
     email: z.email(),
     role: workspaceRoleSchema,
     status: z.string(),
+    deliveryStatus: z.enum(['smtp', 'mailpit', 'not_sent', 'unknown']),
     expiresAt: z.iso.datetime(),
     createdAt: z.iso.datetime(),
     inviterId: z.uuid(),

@@ -1,0 +1,20 @@
+name: Synthetic ARM64 capacity spike
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    # Public standard ARM runners are free. Never consume private paid minutes.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 deploy/spikes/run.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: synthetic-arm64-capacity
+          path: deploy/spikes/results/*.json
+          retention-days: 3

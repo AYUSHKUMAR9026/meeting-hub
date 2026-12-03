@@ -24,6 +24,7 @@ import {
 } from '@meeting-hub/db';
 import type { Database } from '../../lib/db';
 import type { Config } from '../../lib/config';
+import { CAPACITY_LOCK, reserveMinutes } from '../../lib/capacity';
 import { ConflictError, NotFoundError, UnauthorizedError } from '../../lib/errors';
 import { roleCan, type WorkspaceActor } from '../auth';
 import type { AuditService } from '../audit';
@@ -311,6 +312,16 @@ export class RoomService {
   async start(actor: WorkspaceActor, id: string, enabled: boolean) {
     await this.access(actor, id, 'host');
     const session = await this.db.transaction(async (tx) => {
+      const lock = await tx.execute(sql`select pg_try_advisory_xact_lock(${CAPACITY_LOCK}) as ok`);
+      const global = await tx
+        .select({ id: roomSessions.id })
+        .from(roomSessions)
+        .where(isNull(roomSessions.endedAt));
+      if (!lock.rows[0]?.ok || global.length >= this.cfg.MAX_CONCURRENT_ROOMS)
+        throw new ConflictError(
+          'SERVER_BUSY',
+          'The server is busy with another meeting. Try again in a few minutes',
+        );
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${actor.workspaceId},0))`);
       const [meeting] = await tx
         .select()
@@ -336,6 +347,13 @@ export class RoomService {
         .where(and(eq(roomSessions.workspaceId, actor.workspaceId), isNull(roomSessions.endedAt)));
       if (active.length >= this.cfg.ROOM_WORKSPACE_LIMIT)
         throw new ConflictError('ROOM_LIMIT', 'Workspace room limit reached');
+      await reserveMinutes(
+        tx,
+        actor.workspaceId,
+        id,
+        this.cfg.ROOM_MAX_MINUTES,
+        this.cfg.WORKSPACE_MONTHLY_MINUTES,
+      );
       const [s] = await tx
         .insert(roomSessions)
         .values({ workspaceId: actor.workspaceId, meetingId: id, startedBy: actor.userId })
@@ -420,7 +438,7 @@ export class RoomService {
           },
         },
       }));
-      if (attendanceId) await this.capture(session, 'mixed', null);
+      // Never start a composite fallback when a participant track fails.
     }
   }
 
@@ -445,7 +463,10 @@ export class RoomService {
         .where(and(eq(roomAttendance.sessionId, s.id), isNull(roomAttendance.leftAt)));
       let att = occupants.find((v) => v.userId === actor.userId);
       if (!att) {
-        if (occupants.length >= this.cfg.ROOM_MAX_PARTICIPANTS)
+        if (
+          occupants.length >=
+          Math.min(this.cfg.ROOM_MAX_PARTICIPANTS, this.cfg.MAX_PARTICIPANTS_PER_ROOM)
+        )
           throw new ConflictError('ROOM_FULL', 'Room is full');
         [att] = await tx
           .insert(roomAttendance)
@@ -476,6 +497,7 @@ export class RoomService {
     if (
       meeting.recordingEnabled &&
       att.consentAcknowledgedAt &&
+      this.cfg.NODE_ENV !== 'production' &&
       !(await this.perTrackEnabled(actor.workspaceId))
     )
       await this.capture(s, 'mixed', null);
@@ -889,7 +911,7 @@ export class RoomService {
   }
 
   private async startTrackProcessing(s: Session) {
-    if (!(await this.perTrackEnabled(s.workspaceId))) return;
+    if (this.cfg.NODE_ENV !== 'production' && !(await this.perTrackEnabled(s.workspaceId))) return;
     await this.db.transaction(async (tx) => {
       const [meeting] = await tx
         .select()

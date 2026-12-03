@@ -1,0 +1,1 @@
+ALTER TABLE "invitation" ADD COLUMN "delivery_status" text DEFAULT 'unknown' NOT NULL;

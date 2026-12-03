@@ -1,6 +1,18 @@
 packages:
   - apps/*
   - packages/*
+# Minimum security fixes for production and build transitive dependencies (ADR 0012).
+overrides:
+  # Better Auth's optional CLI/test integrations must not promote workspace dev tools into runtime.
+  'better-auth>drizzle-kit': '-'
+  'better-auth>vitest': '-'
+  '@modelcontextprotocol/sdk@>=1.0.0 <1.32.0': '1.32.0'
+  'zod@>=4.0.0 <4.6.6': '4.6.6'
+  'next@>=16.0.0 <16.4.1': '16.4.1'
+  'body-parser@>=2.0.0 <2.4.0': '2.4.0'
+  'undici@>=7.0.0 <7.30.1': '7.30.1'
+  'systeminformation@>=5.0.0 <5.33.16': '5.33.16'
+  'cross-spawn@>=7.0.0 <7.1.0': '7.1.0'
 minimumReleaseAgeExclude:
   - '@types/node@24.19.1'
   - '@aws-sdk/client-s3@3.1145.0'

@@ -54,7 +54,10 @@ export class LiveKitProvider implements RoomProvider {
       throw new Error('LiveKit is not configured');
     await this.service.createRoom({
       name,
-      maxParticipants: this.config.ROOM_MAX_PARTICIPANTS,
+      maxParticipants: Math.min(
+        this.config.ROOM_MAX_PARTICIPANTS,
+        this.config.MAX_PARTICIPANTS_PER_ROOM,
+      ),
       emptyTimeout: this.config.ROOM_EMPTY_TIMEOUT_SECONDS,
       departureTimeout: this.config.ROOM_EMPTY_TIMEOUT_SECONDS,
     });
@@ -98,6 +101,8 @@ export class LiveKitProvider implements RoomProvider {
   }
 
   async startRecording(room: string, storageKey: string, trackId?: string) {
+    if (this.config.NODE_ENV === 'production' && !trackId)
+      throw new Error('Audio Track Egress requires a participant track');
     const c = this.config;
     const file = new EncodedFileOutput({
       filepath: storageKey + '.ogg',

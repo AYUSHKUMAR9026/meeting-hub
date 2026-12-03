@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -14,6 +15,10 @@ const MiB = 1024 * 1024;
 /** S3 limits for multipart parts (every part but the last must be at least 5 MiB). */
 const MIN_PART_SIZE = 5 * MiB;
 const MAX_PART_SIZE = 5 * 1024 * MiB;
+const developmentFingerprints = new Set([
+  'a8ae6e6ee929abea3afcfc5258c8ccd6f85273e0d4626d26c7279f3250f77c8e',
+  '408f3f6c85f213ebd78673f68683cbf385b989f389b18507ced782664be10fd6',
+]);
 
 /** Parses "flag.a=true,flag.b=false" into a record. Throws a descriptive message on bad input. */
 export function parseFlagOverrides(raw: string): Record<string, boolean> {
@@ -44,6 +49,14 @@ export const configSchema = z
     WEB_ORIGIN: z.url(),
     SHUTDOWN_TIMEOUT_MS: positiveInt.default(10_000),
     ROOM_PROVIDER: z.enum(['livekit', 'fake']).default('fake'),
+    MAX_CONCURRENT_ROOMS: positiveInt.max(100).default(1),
+    MAX_PARTICIPANTS_PER_ROOM: positiveInt.max(100).default(4),
+    HEAVY_JOB_CONCURRENCY: positiveInt.max(16).default(1),
+    WORKSPACE_MONTHLY_MINUTES: positiveInt.default(600),
+    SIGNUP_MODE: z.enum(['open', 'invite_only', 'closed']).default('invite_only'),
+    EMAIL_DAILY_LIMIT: positiveInt.max(300).default(250),
+    BODY_LIMIT_BYTES: positiveInt.default(1048576),
+    OPS_ADMIN_USER_IDS: z.string().default(''),
     LIVEKIT_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:7880'),
     LIVEKIT_PUBLIC_URL: z.url({ protocol: /^wss?$/ }).default('ws://localhost:7880'),
     LIVEKIT_API_KEY: z.string().min(1).optional(),
@@ -190,6 +203,103 @@ export const configSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   })
   .superRefine((c, ctx) => {
+    if (c.NODE_ENV === 'production') {
+      const reject = (key: string, message: string) =>
+        ctx.addIssue({ code: 'custom', path: [key], message });
+      if (c.FEATURE_FLAGS_OVERRIDE['transcription.per_track_speakers'] !== true)
+        reject(
+          'FEATURE_FLAGS_OVERRIDE',
+          'production requires transcription.per_track_speakers=true',
+        );
+      for (const key of [
+        'BETTER_AUTH_SECRET',
+        'LIVEKIT_API_SECRET',
+        'S3_SECRET_ACCESS_KEY',
+      ] as const) {
+        const value = c[key] ?? '';
+        if (
+          value.length < 32 ||
+          new Set(value).size < 12 ||
+          /development|meeting.hub|change.?me|example|test.?secret/i.test(value) ||
+          developmentFingerprints.has(createHash('sha256').update(value).digest('hex'))
+        )
+          reject(key, 'must be a strong generated production secret');
+      }
+      if (
+        !c.LIVEKIT_API_KEY ||
+        c.LIVEKIT_API_KEY.length < 16 ||
+        /dev|meetinghub/i.test(c.LIVEKIT_API_KEY)
+      )
+        reject('LIVEKIT_API_KEY', 'must be a generated production key');
+      for (const key of [
+        'WEB_ORIGIN',
+        'BETTER_AUTH_URL',
+        'PUBLIC_WEB_URL',
+        'LIVEKIT_PUBLIC_URL',
+        'S3_PUBLIC_ENDPOINT',
+      ] as const) {
+        const value = c[key];
+        if (
+          !value ||
+          !['https:', 'wss:'].includes(new URL(value).protocol) ||
+          /localhost|127\.0\.0\.1|\[::1\]/i.test(new URL(value).hostname)
+        )
+          reject(key, 'must be a public HTTPS/WSS URL');
+      }
+      if (c.PUBLIC_WEB_URL !== c.WEB_ORIGIN || c.BETTER_AUTH_URL !== c.WEB_ORIGIN)
+        reject('WEB_ORIGIN', 'public auth and web origins must match');
+      if (
+        c.ROOM_PROVIDER !== 'livekit' ||
+        c.TRANSCRIPTION_PROVIDER !== 'groq' ||
+        !['gemini', 'groq'].includes(c.LLM_PROVIDER)
+      )
+        reject('ROOM_PROVIDER', 'production requires LiveKit and free real AI providers');
+      if (
+        c.EMAIL_TRANSPORT !== 'smtp' ||
+        !c.SMTP_USER ||
+        !(c.SMTP_PASS || c.SMTP_PASSWORD) ||
+        c.SMTP_HOST === 'smtp.gmail.com'
+      )
+        reject('EMAIL_TRANSPORT', 'production requires authenticated SMTP; Gmail is testing only');
+      if (!c.RATE_LIMIT_ENABLED) reject('RATE_LIMIT_ENABLED', 'must be enabled in production');
+      if (c.TRUST_PROXY_HOPS !== 1)
+        reject('TRUST_PROXY_HOPS', 'production requires one trusted Caddy hop');
+      for (const key of ['DATABASE_URL', 'REDIS_URL'] as const) {
+        const password = decodeURIComponent(new URL(c[key]).password);
+        if (password.length < 32 || new Set(password).size < 12)
+          reject(key, 'requires a strong generated password');
+      }
+      if (c.S3_ACCESS_KEY_ID.length < 20 || /^GK0123456789abcdef/i.test(c.S3_ACCESS_KEY_ID))
+        reject('S3_ACCESS_KEY_ID', 'requires a generated production access key');
+      for (const [provider, key] of [
+        ['groq', 'GROQ_API_KEY'],
+        ['gemini', 'GEMINI_API_KEY'],
+      ] as const) {
+        if (
+          [c.TRANSCRIPTION_PROVIDER, c.LLM_PROVIDER, c.LLM_FALLBACK_PROVIDER].includes(provider) &&
+          (c[key]?.length ?? 0) < 20
+        )
+          reject(key, 'requires a production provider key');
+      }
+      if (!c.EMAIL_FROM || /@[^>\s]*\.local[>\s]*$/.test(c.EMAIL_FROM))
+        reject('EMAIL_FROM', 'requires an approved production sender');
+      for (const key of [
+        'DATABASE_URL',
+        'REDIS_URL',
+        'LIVEKIT_URL',
+        'S3_ENDPOINT',
+        'LIVEKIT_EGRESS_S3_ENDPOINT',
+      ] as const) {
+        if (c[key] && /localhost|^127\.|^0\.0\.0\.0$|\[::1\]/i.test(new URL(c[key]).hostname))
+          reject(key, 'localhost URLs are refused in production');
+      }
+    }
+    if (c.EMAIL_TRANSPORT === 'smtp' && !c.SMTP_HOST)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_HOST'],
+        message: 'SMTP_HOST is required when EMAIL_TRANSPORT=smtp',
+      });
     if (
       c.NODE_ENV === 'production' &&
       (c.EMAIL_TRANSPORT === 'mailpit' ||

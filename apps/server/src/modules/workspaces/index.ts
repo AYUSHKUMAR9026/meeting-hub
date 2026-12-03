@@ -29,6 +29,7 @@ export {
 
 export function createWorkspaceService(deps: {
   mailer?: Mailer;
+  emailTransport?: 'smtp' | 'mailpit' | 'log';
   webOrigin?: string;
   db: Database;
   storage: ObjectStorage;

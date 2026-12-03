@@ -1,5 +1,5 @@
 **/node_modules
-**/.next
+**/.next*
 **/dist
 **/.turbo
 **/coverage
@@ -11,3 +11,10 @@
 !.env.example
 docs
 *.md
+*.log
+**/__pycache__
+deploy/generated
+deploy/status
+deploy/spikes/results
+**/playwright-report
+**/test-results

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { CAPACITY_LOCK } from '../../lib/capacity';
 import {
   and,
   desc,
@@ -266,6 +267,28 @@ export class ResultService {
         (meeting.pdfState !== 'pending' && !pdfIsDue(meeting.pdfDirtyAt, now))
       )
         return;
+      // TTL purging above always runs; only expensive rendering waits for live calls.
+      if (process.env.NODE_ENV === 'production') {
+        const gate = await tx.execute(
+          sql`select pg_try_advisory_xact_lock_shared(${CAPACITY_LOCK}) as ok`,
+        );
+        const live = await tx.execute(
+          sql`select 1 from room_sessions where ended_at is null limit 1`,
+        );
+        if (!gate.rows[0]?.ok || live.rows.length) return;
+        let acquired = false;
+        const slots = Number(process.env.HEAVY_JOB_CONCURRENCY ?? 1);
+        for (let slot = 0; slot < slots; slot++) {
+          const lock = await tx.execute(
+            sql`select pg_try_advisory_xact_lock(${CAPACITY_LOCK}, ${slot}) as ok`,
+          );
+          if (lock.rows[0]?.ok) {
+            acquired = true;
+            break;
+          }
+        }
+        if (!acquired) return;
+      }
       const [revision] = await tx
         .select()
         .from(meetingDocuments)

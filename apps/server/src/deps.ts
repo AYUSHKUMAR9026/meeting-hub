@@ -12,7 +12,7 @@ import { GroqTranscriptionProvider } from './modules/transcription';
 import type { Config } from './lib/config';
 import { createDatabase, type DbClient } from './lib/db';
 import type { Logger } from './lib/logger';
-import { type Mailer, createMailer } from './lib/mailer';
+import { type Mailer, activeEmailTransport, createMailer, withEmailBudget } from './lib/mailer';
 import { createRedis, type Redis } from './lib/redis';
 import { createS3Client } from './lib/s3';
 import { analyzeStep, DocumentService, type LlmProvider } from './modules/analysis';
@@ -218,7 +218,7 @@ export function createApiDeps(
     prefix,
     onError: (err) => logger.warn({ err }, 'step queue error'),
   });
-  const mailer = overrides.mailer ?? createMailer(config);
+  const mailer = withEmailBudget(overrides.mailer ?? createMailer(config), config, redis);
 
   const flags = createFeatureFlagService({ config, db: db.db, logger });
   const audit = new AuditService(db.db, logger.child({ module: 'audit' }));
@@ -264,6 +264,7 @@ export function createApiDeps(
     flags,
     aiProviders,
     mailer,
+    emailTransport: activeEmailTransport(config),
     webOrigin: config.PUBLIC_WEB_URL ?? config.WEB_ORIGIN,
   });
   const processing = buildProcessing(config, {
@@ -276,6 +277,10 @@ export function createApiDeps(
     flags,
   });
   const { meetings, uploads } = createMeetingServices({
+    quota: {
+      minutes: config.WORKSPACE_MONTHLY_MINUTES,
+      maxDurationMinutes: Math.ceil(config.MAX_DURATION_SECONDS / 60),
+    },
     db: db.db,
     storage,
     audit,

@@ -1,6 +1,9 @@
 import { recordEmailFailure } from '../../lib/mailer';
 import {
   account,
+  and,
+  eq,
+  gt,
   invitation,
   member,
   organization as organizationTable,
@@ -36,6 +39,8 @@ export interface AuthDeps {
     | 'GOOGLE_CLIENT_ID'
     | 'GOOGLE_CLIENT_SECRET'
     | 'RATE_LIMIT_ENABLED'
+    | 'SIGNUP_MODE'
+    | 'EMAIL_DAILY_LIMIT'
   >;
   db: Database;
   redis: Redis;
@@ -73,6 +78,28 @@ export function createAuth(deps: AuthDeps) {
   const { config, mailer, audit } = deps;
   const logger = deps.logger.child({ module: 'auth' });
   const isProduction = config.NODE_ENV === 'production';
+  const ensureSignupAllowed = async (email: string) => {
+    const mode = config.SIGNUP_MODE;
+    if (mode === 'closed')
+      throw new APIError('FORBIDDEN', { message: 'Account registration is closed' });
+    if (mode === 'invite_only') {
+      const [invited] = await deps.db
+        .select({ id: invitation.id })
+        .from(invitation)
+        .where(
+          and(
+            eq(invitation.email, email.toLowerCase()),
+            eq(invitation.status, 'pending'),
+            gt(invitation.expiresAt, new Date()),
+          ),
+        )
+        .limit(1);
+      if (!invited)
+        throw new APIError('FORBIDDEN', {
+          message: 'An invitation is required to create an account',
+        });
+    }
+  };
   const webUrl = (path: string) =>
     new URL(path, config.PUBLIC_WEB_URL ?? config.WEB_ORIGIN).toString();
 
@@ -132,6 +159,22 @@ export function createAuth(deps: AuthDeps) {
       // Read the session from Postgres on every request so revocation is immediate.
       cookieCache: { enabled: false },
     },
+    user: {
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (candidate) => {
+          const [owned] = await deps.db
+            .select({ id: member.id })
+            .from(member)
+            .where(and(eq(member.userId, candidate.id), eq(member.role, 'owner')))
+            .limit(1);
+          if (owned)
+            throw new APIError('FORBIDDEN', {
+              message: 'Transfer ownership or delete your workspaces before deleting your account',
+            });
+        },
+      },
+    },
     rateLimit: {
       enabled: config.RATE_LIMIT_ENABLED,
       window: 60,
@@ -188,6 +231,33 @@ export function createAuth(deps: AuthDeps) {
       }),
     ],
     databaseHooks: {
+      user: {
+        create: {
+          before: async (candidate) => {
+            const mode = config.SIGNUP_MODE ?? (isProduction ? 'invite_only' : 'open');
+            if (mode === 'closed')
+              throw new APIError('FORBIDDEN', { message: 'Account registration is closed' });
+            if (mode === 'invite_only') {
+              const [invited] = await deps.db
+                .select({ id: invitation.id })
+                .from(invitation)
+                .where(
+                  and(
+                    eq(invitation.email, candidate.email.toLowerCase()),
+                    eq(invitation.status, 'pending'),
+                    gt(invitation.expiresAt, new Date()),
+                  ),
+                )
+                .limit(1);
+              if (!invited)
+                throw new APIError('FORBIDDEN', {
+                  message: 'An invitation is required to create an account',
+                });
+            }
+            return { data: candidate };
+          },
+        },
+      },
       session: {
         create: {
           // Every sign-in method (password, email verification, OAuth) ends in a new session.
@@ -205,6 +275,9 @@ export function createAuth(deps: AuthDeps) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        const signupBody = ctx.body as { email?: unknown } | undefined;
+        if (ctx.path === '/sign-up/email' && typeof signupBody?.email === 'string')
+          await ensureSignupAllowed(signupBody.email);
         if (ctx.path !== '/sign-out') return;
         const current = await getSessionFromCtx(ctx);
         if (!current) return;

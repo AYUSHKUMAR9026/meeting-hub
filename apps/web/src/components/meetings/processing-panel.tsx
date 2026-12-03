@@ -1,4 +1,5 @@
 'use client';
+import { ServerCapacity } from './server-capacity';
 
 import {
   CheckCircle2Icon,
@@ -118,6 +119,7 @@ export function ProcessingPanel({
 
   return (
     <Card data-testid="processing-panel" data-run-status={run.status}>
+      {isRunActive(run.status) && <ServerCapacity id={meetingId} processing />}
       <CardHeader>
         {running?.phase === 'waiting for free quota' && (
           <p role="status">

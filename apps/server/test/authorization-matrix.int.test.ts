@@ -286,6 +286,26 @@ const invitationForCaller = ({ caller }: CaseContext) =>
 // --- the route table ------------------------------------------------------------------------------
 
 const ROUTES: Record<string, RouteSpec> = {
+  'GET /v1/operations': {
+    access: 'authenticated',
+    success: 403,
+    request: () => ({ url: '/v1/operations' }),
+  },
+  'GET /v1/workspaces/:wid/export': {
+    access: 'workspace.delete',
+    success: 200,
+    request: ({ ws }) => ({ url: `/v1/workspaces/${ws.id}/export` }),
+  },
+  'GET /v1/meetings/:id/capacity': {
+    access: 'meeting.read',
+    success: 200,
+    request: async (ctx) => ({ url: `/v1/meetings/${await insertMeeting(ctx)}/capacity` }),
+  },
+  'POST /v1/meetings/:id/room/wait': {
+    access: 'meeting.update',
+    success: 200,
+    request: async (ctx) => ({ url: `/v1/meetings/${await insertMeeting(ctx)}/room/wait` }),
+  },
   'GET /v1/meetings/:id/room/chat': {
     access: 'meeting.read',
     success: 200,

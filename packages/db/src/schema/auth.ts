@@ -114,6 +114,7 @@ export const invitation = pgTable(
     email: text('email').notNull(),
     role: text('role'),
     status: text('status').default('pending').notNull(),
+    deliveryStatus: text('delivery_status').default('unknown').notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
     createdAt: createdAt(),
     inviterId: uuid('inviter_id')

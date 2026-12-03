@@ -12,6 +12,7 @@ import { type ProcessingWorkers, startProcessingWorkers } from './jobs/processin
 import { QUEUE_NAMES, type StalledJobSettings } from './jobs/queues';
 import { type BullStepQueue, createStepQueue } from './jobs/step-queue';
 import type { Config } from './lib/config';
+import { CapacityGate } from './lib/capacity';
 import { activeProviders } from './lib/generation';
 import { createDatabase, type DbClient } from './lib/db';
 import type { Logger } from './lib/logger';
@@ -158,6 +159,14 @@ export async function startWorkerRuntime(
   if (removed) logger.warn({ removed }, 'removed stale media job directories');
 
   const workers = startProcessingWorkers({
+    capacity:
+      config.NODE_ENV === 'production'
+        ? new CapacityGate(db.pool, config.HEAVY_JOB_CONCURRENCY)
+        : undefined,
+    deferred: async (runId, waiting) => {
+      if (waiting) await redis.set('meeting-hub:waiting-live:' + runId, '1', 'EX', 60);
+      else await redis.del('meeting-hub:waiting-live:' + runId);
+    },
     redisUrl: config.REDIS_URL,
     prefix,
     logger,

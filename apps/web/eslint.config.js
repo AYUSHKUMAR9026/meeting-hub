@@ -6,8 +6,7 @@ import globals from 'globals';
 const config = [
   {
     ignores: [
-      '.next/**',
-      '.next-e2e*/**',
+      '.next*/**',
       'test-results/**',
       'playwright-report/**',
       'next-env.d.ts',

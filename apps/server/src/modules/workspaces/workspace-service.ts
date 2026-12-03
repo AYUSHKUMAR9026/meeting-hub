@@ -4,7 +4,7 @@ import { createWorkspaceAtomic, renameWorkspace, deleteWorkspace } from './lifec
 import { type Mailer, withEmailDelivery } from '../../lib/mailer';
 import { randomBytes } from 'node:crypto';
 
-import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import type { AuditService, RequestOrigin } from '../audit';
 import {
   assertNoViolation,
@@ -88,6 +88,7 @@ export class WorkspaceService {
       storage: ObjectStorage;
       beforeDeleteMeeting?: (meetingId: string) => Promise<void>;
       mailer?: Mailer;
+      emailTransport?: 'smtp' | 'mailpit' | 'log';
       webOrigin?: string;
       auth: Auth;
       repo: WorkspaceRepository;
@@ -355,17 +356,41 @@ export class WorkspaceService {
         auth.api.cancelInvitation({ body: { invitationId: previous.id }, headers: caller.headers }),
       );
     }
-    const created = await callAuth(() =>
-      withEmailDelivery(async () => {
-        const result = await auth.api.createInvitation({
-          body: { organizationId: actor.workspaceId, email, role: input.role, resend: true },
-          headers: caller.headers,
-        });
-        // Link even after a failed delivery so a subsequent resend retains the meetings.
-        await repo.linkMeetingInvitations(actor.workspaceId, result.id, meetingIds);
-        return result;
-      }),
-    );
+    let deliveryStatus: InvitationView['deliveryStatus'] =
+      this.deps.emailTransport === 'smtp'
+        ? 'smtp'
+        : this.deps.emailTransport === 'mailpit'
+          ? 'mailpit'
+          : 'not_sent';
+    let created: {
+      id: string;
+      email: string;
+      status: string;
+      expiresAt: Date | string;
+      createdAt: Date | string;
+      inviterId: string;
+    };
+    try {
+      created = await callAuth(() =>
+        withEmailDelivery(async () => {
+          const result = await auth.api.createInvitation({
+            body: { organizationId: actor.workspaceId, email, role: input.role, resend: true },
+            headers: caller.headers,
+          });
+          await repo.linkMeetingInvitations(actor.workspaceId, result.id, meetingIds);
+          return result;
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'EMAIL_SEND_FAILED') throw error;
+      const persisted = (await repo.listPendingInvitations(actor.workspaceId))
+        .filter((row) => row.email.toLowerCase() === email)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+      if (!persisted) throw error;
+      created = persisted;
+      deliveryStatus = 'not_sent';
+    }
+    await repo.setInvitationDeliveryStatus(actor.workspaceId, created.id, deliveryStatus);
     if (invited.length && this.deps.mailer) {
       const workspace = await this.get(actor);
       const when = new Intl.DateTimeFormat('en-GB', {
@@ -373,21 +398,25 @@ export class WorkspaceService {
         dateStyle: 'full',
         timeStyle: 'long',
       });
-      await this.deps.mailer.send({
-        to: email,
-        subject: 'Meeting invitation: ' + invited.map((m) => m.title).join(', '),
-        text:
-          invited
-            .map(
-              (m) => `${m.title}
+      try {
+        await this.deps.mailer.send({
+          to: email,
+          subject: 'Meeting invitation: ' + invited.map((m) => m.title).join(', '),
+          text:
+            invited
+              .map(
+                (m) => `${m.title}
 ${when.format(m.occurredAt)} (${workspace.settings.timezone})
 Join: ${this.deps.webOrigin}/w/${workspace.slug}/m/${m.id}/room`,
-            )
-            .join('\n\n') +
-          `
+              )
+              .join('\n\n') +
+            `
 
 Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id}`,
-      });
+        });
+      } catch {
+        // The optional meeting detail email must not make a delivered invitation look unsent.
+      }
     }
     await audit.record({
       action: 'member.invited',
@@ -405,6 +434,7 @@ Accept project invitation: ${this.deps.webOrigin}/accept-invitation/${created.id
       expiresAt: new Date(created.expiresAt),
       createdAt: new Date(created.createdAt),
       inviterId: created.inviterId,
+      deliveryStatus,
     };
   }
 

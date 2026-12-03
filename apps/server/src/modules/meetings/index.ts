@@ -37,8 +37,9 @@ export function createMeetingServices(deps: {
   deletions: MeetingDeletionScheduler;
   runs: RunCanceller;
   limits: UploadLimits;
+  quota?: { minutes: number; maxDurationMinutes: number };
 }): { meetings: MeetingService; uploads: UploadService } {
-  const repo = new MeetingRepository(deps.db);
+  const repo = new MeetingRepository(deps.db, deps.quota);
   const logger = deps.logger.child({ module: 'meetings' });
   return {
     meetings: new MeetingService({

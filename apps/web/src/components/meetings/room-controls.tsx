@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
 import type { RoomView } from '@meeting-hub/contracts';
+import { ServerCapacity } from './server-capacity';
 
 export function RoomControls({ id, allowStart }: { id: string; allowStart: boolean }) {
   const ws = useWorkspace();
@@ -30,6 +31,7 @@ export function RoomControls({ id, allowStart }: { id: string; allowStart: boole
   if (room.status === 'none' && !allowStart) return null;
   return (
     <section className="grid gap-3 rounded-lg border p-4">
+      {room.status !== 'live' && <ServerCapacity id={id} />}
       <p>
         {room.status === 'live' ? (
           <Badge>Live</Badge>

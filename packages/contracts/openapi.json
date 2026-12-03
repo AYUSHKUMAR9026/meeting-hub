@@ -3277,6 +3277,15 @@
           "status": {
             "type": "string"
           },
+          "deliveryStatus": {
+            "type": "string",
+            "enum": [
+              "smtp",
+              "mailpit",
+              "not_sent",
+              "unknown"
+            ]
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time",
@@ -3298,6 +3307,7 @@
           "email",
           "role",
           "status",
+          "deliveryStatus",
           "expiresAt",
           "createdAt",
           "inviterId"
@@ -8259,6 +8269,15 @@
           "status": {
             "type": "string"
           },
+          "deliveryStatus": {
+            "type": "string",
+            "enum": [
+              "smtp",
+              "mailpit",
+              "not_sent",
+              "unknown"
+            ]
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time",
@@ -8280,6 +8299,7 @@
           "email",
           "role",
           "status",
+          "deliveryStatus",
           "expiresAt",
           "createdAt",
           "inviterId"
@@ -10019,6 +10039,107 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operations": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    },
+                    "activeRooms": {
+                      "type": "number"
+                    },
+                    "lastBackup": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "diskFreeBytes": {
+                      "type": "number"
+                    },
+                    "emailTransport": {
+                      "type": "string"
+                    },
+                    "ai": {
+                      "type": "object",
+                      "properties": {
+                        "geminiRpm": {
+                          "type": "number"
+                        },
+                        "geminiRpd": {
+                          "type": "number"
+                        },
+                        "groqAudioSecondsPerDay": {
+                          "type": "number"
+                        },
+                        "waitingJobs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "geminiRpm",
+                        "geminiRpd",
+                        "groqAudioSecondsPerDay",
+                        "waitingJobs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "queues",
+                    "activeRooms",
+                    "lastBackup",
+                    "diskFreeBytes",
+                    "emailTransport",
+                    "ai"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{wid}/export": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "wid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -13435,6 +13556,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/meetings/{id}/room/wait": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "waiting": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "waiting"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/meetings/{id}/capacity": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "live": {
+                      "type": "boolean"
+                    },
+                    "busy": {
+                      "type": "boolean"
+                    },
+                    "waiting": {
+                      "type": "boolean"
+                    },
+                    "maxRooms": {
+                      "type": "number"
+                    },
+                    "maxParticipants": {
+                      "type": "number"
+                    },
+                    "monthlyMinutes": {
+                      "type": "number"
+                    },
+                    "maxUploadBytes": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "live",
+                    "busy",
+                    "waiting",
+                    "maxRooms",
+                    "maxParticipants",
+                    "monthlyMinutes",
+                    "maxUploadBytes"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

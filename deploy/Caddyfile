@@ -1,0 +1,85 @@
+{
+  admin off
+  log {
+    format filter {
+      wrap json
+      fields {
+        request>uri delete
+        request>headers delete
+      }
+    }
+  }
+  order rate_limit before reverse_proxy
+  layer4 {
+    :5349 {
+      route {
+        tls
+        proxy livekit-server:5349
+      }
+    }
+  }
+}
+(headers) {
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy strict-origin-when-cross-origin
+    Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
+    Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://{$STORAGE_HOST}; connect-src 'self' https://{$STORAGE_HOST} wss://{$ROOM_HOST}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    -Server
+  }
+}
+{$APP_HOST} {
+  {$TLS_DIRECTIVE}
+  import headers
+  @development path /openapi.json /v1/system/flags /v1/rooms/webhook
+  respond @development 404
+  request_body {
+    max_size {$HTTP_BODY_LIMIT}
+  }
+  @auth path /api/auth/*
+  rate_limit @auth {
+    zone auth {
+      key {remote_host}
+      events {$AUTH_REQUESTS_PER_MINUTE}
+      window 1m
+    }
+  }
+  @share path /v1/public/* /s/*
+  rate_limit @share {
+    zone shares {
+      key {remote_host}
+      events {$SHARE_REQUESTS_PER_MINUTE}
+      window 1m
+    }
+  }
+  @api path /api/auth/* /v1/* /health /ready
+  reverse_proxy @api api:4000 {
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto https
+  }
+  reverse_proxy web:3000 {
+    header_up X-Forwarded-For {remote_host}
+  }
+}
+{$ROOM_HOST} {
+  {$TLS_DIRECTIVE}
+  reverse_proxy livekit-server:7880
+}
+{$STORAGE_HOST} {
+  {$TLS_DIRECTIVE}
+  # Presigned multipart requests are constrained by server-generated signatures.
+  request_body {
+    max_size {$UPLOAD_PART_BODY_LIMIT}
+  }
+  reverse_proxy garage:3900
+}
+{$TURN_HOST} {
+  {$TLS_DIRECTIVE}
+  respond 404
+}
+http://:8081 {
+  bind 127.0.0.1
+  respond /health ok
+}

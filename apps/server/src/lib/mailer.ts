@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import nodemailer, { type Transporter } from 'nodemailer';
 
 import type { Config } from './config';
+import type { Redis } from './redis';
 import { AppError } from './errors';
 
 export interface MailMessage {
@@ -105,12 +106,15 @@ export class MemoryMailer implements Mailer {
 }
 
 export function activeEmailTransport(config: Pick<Config, 'EMAIL_TRANSPORT' | 'SMTP_HOST'>) {
-  return (
-    config.EMAIL_TRANSPORT ??
-    (config.SMTP_HOST && !['localhost', '127.0.0.1'].includes(config.SMTP_HOST)
-      ? 'smtp'
-      : 'mailpit')
-  );
+  return config.EMAIL_TRANSPORT ?? (config.SMTP_HOST ? 'smtp' : 'mailpit');
+}
+
+export function emailTransportStartupLine(
+  config: Pick<Config, 'EMAIL_TRANSPORT' | 'SMTP_HOST' | 'SMTP_PORT' | 'EMAIL_FROM' | 'MAIL_FROM'>,
+) {
+  const transport = activeEmailTransport(config);
+  const host = transport === 'mailpit' ? '127.0.0.1' : config.SMTP_HOST;
+  return `email transport: ${transport} (${host}:${config.SMTP_PORT}, from ${config.EMAIL_FROM ?? config.MAIL_FROM})`;
 }
 
 export function emailError(err: unknown) {
@@ -164,4 +168,30 @@ export function withEmailDelivery<T>(operation: () => Promise<T>): Promise<T> {
       });
     return result;
   });
+}
+
+/** One shared budget covers auth, invitations and any other outgoing mail. */
+export function withEmailBudget(
+  mailer: Mailer,
+  config: Pick<Config, 'RATE_LIMIT_ENABLED' | 'EMAIL_DAILY_LIMIT'>,
+  redis: Redis,
+): Mailer {
+  if (!config.RATE_LIMIT_ENABLED) return mailer;
+  return {
+    ...(mailer.verify ? { verify: () => mailer.verify!() } : {}),
+    close: () => mailer.close(),
+    async send(message) {
+      try {
+        const key = 'meeting-hub:email:' + new Date().toISOString().slice(0, 10);
+        const count = await redis.incr(key);
+        await redis.expire(key, 172800, 'NX');
+        if (count > config.EMAIL_DAILY_LIMIT) {
+          throw Object.assign(new Error('Daily email limit reached'), { responseCode: 450 });
+        }
+        await mailer.send(message);
+      } catch (error) {
+        throw emailError(error);
+      }
+    },
+  };
 }

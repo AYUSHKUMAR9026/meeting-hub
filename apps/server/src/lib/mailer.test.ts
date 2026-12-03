@@ -1,11 +1,15 @@
 import type { Transporter } from 'nodemailer';
+import type { Redis } from './redis';
 import { describe, expect, it, vi } from 'vitest';
 import {
   activeEmailTransport,
   createMailer,
+  emailTransportStartupLine,
   SmtpMailer,
   recordEmailFailure,
   withEmailDelivery,
+  withEmailBudget,
+  MemoryMailer,
 } from './mailer';
 
 const config = {
@@ -71,5 +75,61 @@ describe('email delivery', () => {
   it('defaults to Mailpit without a remote SMTP host', () => {
     expect(activeEmailTransport({})).toBe('mailpit');
     expect(activeEmailTransport({ SMTP_HOST: 'smtp.gmail.com' })).toBe('smtp');
+    expect(activeEmailTransport({ SMTP_HOST: 'localhost' })).toBe('smtp');
+    expect(activeEmailTransport({ SMTP_HOST: 'smtp.gmail.com', EMAIL_TRANSPORT: 'mailpit' })).toBe(
+      'mailpit',
+    );
+  });
+  it('reports the selected transport without exposing authentication settings', () => {
+    const line = emailTransportStartupLine({
+      ...config,
+      EMAIL_TRANSPORT: 'smtp',
+      SMTP_HOST: 'smtp.gmail.com',
+    });
+    expect(line).toContain('email transport: smtp (smtp.gmail.com:465, from test@example.test)');
+    expect(line).not.toContain('private-');
+  });
+  it('does not fall back to Mailpit when SMTP send fails', async () => {
+    const sendMail = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('private detail'), { code: 'ECONNREFUSED' }));
+    const mailer = new SmtpMailer(
+      { ...config, EMAIL_TRANSPORT: 'smtp', SMTP_HOST: 'smtp.gmail.com' },
+      { sendMail } as unknown as Transporter,
+    );
+    await expect(mailer.send(message)).rejects.toMatchObject({ code: 'EMAIL_SEND_FAILED' });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shared outgoing email budget', () => {
+  it('shares the quota across callers and refuses delivery after exhaustion', async () => {
+    const redis = {
+      incr: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2),
+      expire: vi.fn().mockResolvedValue(1),
+    } as unknown as Redis;
+    const sink = new MemoryMailer();
+    const settings = { RATE_LIMIT_ENABLED: true, EMAIL_DAILY_LIMIT: 1 };
+    await withEmailBudget(sink, settings, redis).send(message);
+    await expect(withEmailBudget(sink, settings, redis).send(message)).rejects.toMatchObject({
+      code: 'EMAIL_SEND_FAILED',
+      status: 503,
+    });
+    expect(sink.sent).toHaveLength(1);
+  });
+  it('fails closed without exposing storage errors', async () => {
+    const sink = new MemoryMailer();
+    const redis = {
+      incr: vi.fn().mockRejectedValue(new Error('private-storage-error')),
+    } as unknown as Redis;
+    await expect(
+      withEmailBudget(sink, { RATE_LIMIT_ENABLED: true, EMAIL_DAILY_LIMIT: 1 }, redis).send(
+        message,
+      ),
+    ).rejects.toMatchObject({
+      code: 'EMAIL_SEND_FAILED',
+      message: 'Email could not be sent: delivery failed',
+    });
+    expect(sink.sent).toHaveLength(0);
   });
 });

@@ -61,10 +61,14 @@ if (
     ['localhost', '127.0.0.1'].includes(process.env.SMTP_HOST)) &&
   !mailpitRunning
 ) {
-  const smtp = await freePort(
-    Number(process.env.MAILPIT_SMTP_PORT ?? process.env.SMTP_PORT ?? 1025),
-  );
-  const ui = await freePort(Number(process.env.MAILPIT_UI_PORT ?? 8025));
+  const smtp = process.env.MAILPIT_SMTP_PORT
+    ? Number(process.env.MAILPIT_SMTP_PORT)
+    : process.env.SMTP_PORT
+      ? Number(process.env.SMTP_PORT)
+      : await freePort(1025);
+  const ui = process.env.MAILPIT_UI_PORT
+    ? Number(process.env.MAILPIT_UI_PORT)
+    : await freePort(8025);
   const values = {
     SMTP_PORT: String(smtp),
     MAILPIT_SMTP_PORT: String(smtp),
@@ -73,11 +77,13 @@ if (
   };
   let local = readFileSync('.env.local', 'utf8');
   for (const [key, value] of Object.entries(values)) {
-    process.env[key] = value;
     const pattern = new RegExp(`^${key}=.*$`, 'm');
-    local = pattern.test(local)
-      ? local.replace(pattern, `${key}=${value}`)
-      : local + `\n${key}=${value}\n`;
+    if (!process.env[key]) {
+      process.env[key] = value;
+      local = pattern.test(local)
+        ? local.replace(pattern, `${key}=${value}`)
+        : local + `\n${key}=${value}\n`;
+    }
   }
   writeFileSync('.env.local', local);
 }

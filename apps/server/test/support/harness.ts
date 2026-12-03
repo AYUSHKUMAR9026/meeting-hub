@@ -36,6 +36,10 @@ export interface TestApp {
 export function testEnv(env: Record<string, string> = {}): Record<string, string> {
   return {
     NODE_ENV: 'test',
+    SIGNUP_MODE: 'open',
+    MAX_CONCURRENT_ROOMS: '100',
+    MAX_PARTICIPANTS_PER_ROOM: '100',
+    WORKSPACE_MONTHLY_MINUTES: '100000',
     // Extraction fixtures are deliberately short. Guard regressions explicitly test 20.
     ANALYSIS_MIN_WORDS: '1',
     WEB_ORIGIN,
@@ -51,7 +55,9 @@ export function testEnv(env: Record<string, string> = {}): Record<string, string
     S3_FORCE_PATH_STYLE: 'true',
     // The S3 minimum, so multipart tests stay small.
     UPLOAD_PART_SIZE_BYTES: String(5 * 1024 * 1024),
-    SMTP_HOST: 'localhost',
+    // Test Mailer is in-memory, but exercise the same selected label as SMTP delivery.
+    SMTP_HOST: 'smtp.example.test',
+    EMAIL_TRANSPORT: 'smtp',
     RATE_LIMIT_ENABLED: 'false',
     FEATURE_FLAGS_CACHE_TTL_MS: '0',
     FEATURE_FLAGS_OVERRIDE:
