@@ -2,6 +2,8 @@
 
 import {
   Chat,
+  RoomAudioRenderer,
+  StartAudio,
   VideoTrack,
   useChat,
   useLocalParticipant,
@@ -146,6 +148,8 @@ export function FullPageVideoConference({ recording, onLeave }: Props) {
       }`}
       style={nativeFullscreen ? { width: '100vw', height: '100dvh' } : undefined}
     >
+      <RoomAudioRenderer />
+      <StartAudio label="Enable room audio" />
       <div
         className="absolute left-3 top-3 z-20 rounded-full bg-black/70 px-3 py-1 text-sm"
         role="status"

@@ -186,11 +186,9 @@ describe('workspaces, members and invitations', () => {
           method: 'GET',
           url: `/v1/workspaces/${workspaceId}/invitations`,
         });
-        expect(pending.json()).toMatchObject({
-          invitations: expect.arrayContaining([
-            expect.objectContaining({ email, deliveryStatus: 'not_sent' }),
-          ]),
-        });
+        expect(
+          pending.json<{ invitations: { email: string; deliveryStatus: string }[] }>().invitations,
+        ).toContainEqual(expect.objectContaining({ email, deliveryStatus: 'not_sent' }));
       } finally {
         send.mockRestore();
       }
