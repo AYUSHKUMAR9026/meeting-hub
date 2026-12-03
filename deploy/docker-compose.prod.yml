@@ -1,0 +1,169 @@
+name: meeting-hub-prod
+x-base: &base
+  cpus: ${SERVICE_CPU_CEILING:-2.0}
+  restart: unless-stopped
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+x-app: &app
+  <<: *base
+  image: ${IMAGE_PREFIX:?Set IMAGE_PREFIX}/server:${RELEASE_TAG:?Set RELEASE_TAG}
+  user: '1000:1000'
+  env_file: ${PROD_ENV_FILE:-.env.production}
+  environment:
+    NODE_ENV: production
+  volumes: [worker-temp:/tmp/meeting-hub]
+services:
+  web:
+    <<: *base
+    image: ${IMAGE_PREFIX}/web:${RELEASE_TAG}
+    user: '1000:1000'
+    environment: { API_INTERNAL_URL: 'http://api:4000' }
+    mem_limit: ${WEB_MEMORY:-256m}
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://127.0.0.1:3000/sign-in']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  api:
+    <<: *app
+    command: [api]
+    mem_limit: ${API_MEMORY:-512m}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://127.0.0.1:4000/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  worker:
+    <<: *app
+    command: [worker]
+    mem_limit: ${WORKER_MEMORY:-1536m}
+    cpus: ${WORKER_CPUS:-1.0}
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, node, -e, 'process.kill(1,0)']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  migrate:
+    <<: *app
+    command: [migrate]
+    restart: 'no'
+    profiles: [tools]
+    mem_limit: ${WORKER_MEMORY:-1536m}
+  postgres:
+    <<: *base
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_USER: meeting_hub
+      POSTGRES_DB: meeting_hub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate secrets}
+    # Official entrypoint drops to postgres after initializing the named volume.
+    mem_limit: ${POSTGRES_MEMORY:-1536m}
+    volumes: [postgres-data:/var/lib/postgresql]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    healthcheck:
+      test: [CMD, pg_isready, -U, meeting_hub, -d, meeting_hub]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  redis:
+    <<: *base
+    image: redis:8.8.3-alpine
+    user: '999:999'
+    command: [redis-server, /etc/redis.conf]
+    mem_limit: ${REDIS_MEMORY:-256m}
+    volumes: [redis-data:/data, ./generated/redis.conf:/etc/redis.conf:ro]
+    healthcheck:
+      test:
+        [
+          CMD-SHELL,
+          'REDISCLI_AUTH="$$(cat /run/secrets/redis-password)" redis-cli ping | grep -q PONG',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    # Password lives in a file rather than command arguments.
+    secrets: [redis-password]
+  garage:
+    <<: *base
+    image: dxflrs/garage:v2.4.1
+    user: '1000:1000'
+    mem_limit: ${GARAGE_MEMORY:-384m}
+    volumes: [garage-data:/var/lib/garage, ./generated/garage.toml:/etc/garage.toml:ro]
+    healthcheck:
+      test: [CMD, /garage, status]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  livekit-server:
+    <<: *base
+    image: livekit/livekit-server:v1.9.11
+    user: '1000:1000'
+    command: [--config, /etc/livekit.yaml]
+    mem_limit: ${LIVEKIT_MEMORY:-768m}
+    volumes: [./generated/livekit.yaml:/etc/livekit.yaml:ro]
+    ports:
+      - '7881:7881/tcp'
+      - '50000-50100:50000-50100/udp'
+    depends_on: { redis: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://127.0.0.1:7880/']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  livekit-egress:
+    <<: *base
+    image: livekit/egress:v1.15.0
+    user: egress
+    environment: { EGRESS_CONFIG_FILE: /etc/egress.yaml }
+    mem_limit: ${EGRESS_MEMORY:-2048m}
+    shm_size: 64m
+    volumes: [./generated/egress.yaml:/etc/egress.yaml:ro, egress-temp:/tmp]
+    depends_on: { livekit-server: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:7979/']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  caddy:
+    <<: *base
+    image: ${IMAGE_PREFIX}/caddy:${RELEASE_TAG}
+    user: '1000:1000'
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: ${CADDY_MEMORY:-128m}
+    environment:
+      APP_HOST: ${APP_HOST:?Set DNS}
+      ROOM_HOST: ${ROOM_HOST:?Set DNS}
+      STORAGE_HOST: ${STORAGE_HOST:?Set DNS}
+      TURN_HOST: ${TURN_HOST:?Set DNS}
+      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
+      HTTP_BODY_LIMIT: ${HTTP_BODY_LIMIT:-1MB}
+      UPLOAD_PART_BODY_LIMIT: ${UPLOAD_PART_BODY_LIMIT:-32MB}
+      AUTH_REQUESTS_PER_MINUTE: ${AUTH_REQUESTS_PER_MINUTE:-20}
+      SHARE_REQUESTS_PER_MINUTE: ${SHARE_REQUESTS_PER_MINUTE:-30}
+    ports: ['80:80', '443:443', '5349:5349']
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy-data:/data, caddy-config:/config]
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://127.0.0.1:8081/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+secrets:
+  redis-password:
+    file: ./generated/redis-password
+volumes:
+  postgres-data:
+  redis-data:
+  garage-data:
+  worker-temp:
+  egress-temp:
+  caddy-data:
+  caddy-config:

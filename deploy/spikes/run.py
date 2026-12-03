@@ -27,8 +27,9 @@ def command(args, capture=False):
 def main():
     if platform.system() != 'Linux' or platform.machine() not in ('aarch64', 'arm64'):
         raise RuntimeError('Requires native Linux ARM64; emulated results are not accepted by this runner')
-    if (os.cpu_count() or 0) < 4:
-        raise RuntimeError('Needs four host CPUs: two for services, two for load generator')
+    if (os.cpu_count() or 0) < 2:
+        raise RuntimeError('Needs at least two host CPUs')
+    generator_cpus = '2,3' if (os.cpu_count() or 0) >= 4 else '0,1'
     arch = command(['docker', 'info', '--format', '{{.Architecture}}'], True).strip()
     if arch not in ('aarch64', 'arm64'):
         raise RuntimeError('Docker daemon is not native ARM64')
@@ -72,7 +73,7 @@ def main():
                                 environment={'POSTGRES_PASSWORD': secrets.token_hex(32)},
                                 command=['postgres', '-c', 'listen_addresses=127.0.0.1']),
             'garage': service('dxflrs/garage:v2.4.1', '384m', volumes=[f'{private}/garage.toml:/etc/garage.toml:ro']),
-            'caddy': service('caddy:2.10.2', '128m', command=[
+            'caddy': service('caddy:2.11.7', '128m', command=[
                 'caddy', 'respond', '--listen', '127.0.0.1:8080', '--body', 'synthetic']),
             'livekit': service('livekit/livekit-server:v1.9.11', '768m',
                                command=['--config', '/etc/livekit.yaml'],
@@ -105,7 +106,7 @@ def main():
         def workload(*args, heavy=False):
             return command(['docker', 'run', '--rm', '--platform', 'linux/arm64',
                             '--network', 'host', '--log-driver', 'none',
-                            '--cpuset-cpus', '0,1' if heavy else '2,3',
+                            '--cpuset-cpus', '0,1' if heavy else generator_cpus,
                             *(['--cgroup-parent', 'mh-capacity.slice', '--memory', '1536m',
                                '--memory-swap', '1536m'] if heavy else []),
                             '-v', f'{data}:/results', 'mh-capacity-tools', *args])
@@ -115,6 +116,7 @@ def main():
             'architecture': platform.machine(), 'host_cpus': os.cpu_count(),
             'kernel': platform.release(), 'execution': 'native-arm64-no-qemu',
             'service_cpu_quota': 2, 'service_memory_cap_gib': 10,
+            'generator_shares_service_cpus': generator_cpus == '0,1',
             'ffmpeg_version': command(['docker', 'run', '--rm', '--entrypoint', 'ffmpeg',
                                        'mh-capacity-tools', '-version'], True).splitlines()[0],
         }, indent=2))

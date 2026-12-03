@@ -11,3 +11,8 @@
 !.env.example
 docs
 *.md
+*.log
+**/__pycache__
+deploy/generated
+deploy/status
+deploy/spikes/results
