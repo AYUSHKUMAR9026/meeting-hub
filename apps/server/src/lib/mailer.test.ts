@@ -1,4 +1,5 @@
 import type { Transporter } from 'nodemailer';
+import type { Redis } from './redis';
 import { describe, expect, it, vi } from 'vitest';
 import {
   activeEmailTransport,
@@ -7,6 +8,8 @@ import {
   SmtpMailer,
   recordEmailFailure,
   withEmailDelivery,
+  withEmailBudget,
+  MemoryMailer,
 } from './mailer';
 
 const config = {
@@ -96,5 +99,37 @@ describe('email delivery', () => {
     );
     await expect(mailer.send(message)).rejects.toMatchObject({ code: 'EMAIL_SEND_FAILED' });
     expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shared outgoing email budget', () => {
+  it('shares the quota across callers and refuses delivery after exhaustion', async () => {
+    const redis = {
+      incr: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2),
+      expire: vi.fn().mockResolvedValue(1),
+    } as unknown as Redis;
+    const sink = new MemoryMailer();
+    const settings = { RATE_LIMIT_ENABLED: true, EMAIL_DAILY_LIMIT: 1 };
+    await withEmailBudget(sink, settings, redis).send(message);
+    await expect(withEmailBudget(sink, settings, redis).send(message)).rejects.toMatchObject({
+      code: 'EMAIL_SEND_FAILED',
+      status: 503,
+    });
+    expect(sink.sent).toHaveLength(1);
+  });
+  it('fails closed without exposing storage errors', async () => {
+    const sink = new MemoryMailer();
+    const redis = {
+      incr: vi.fn().mockRejectedValue(new Error('private-storage-error')),
+    } as unknown as Redis;
+    await expect(
+      withEmailBudget(sink, { RATE_LIMIT_ENABLED: true, EMAIL_DAILY_LIMIT: 1 }, redis).send(
+        message,
+      ),
+    ).rejects.toMatchObject({
+      code: 'EMAIL_SEND_FAILED',
+      message: 'Email could not be sent: delivery failed',
+    });
+    expect(sink.sent).toHaveLength(0);
   });
 });

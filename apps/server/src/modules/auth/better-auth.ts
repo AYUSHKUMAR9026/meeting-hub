@@ -106,12 +106,6 @@ export function createAuth(deps: AuthDeps) {
   // Await delivery so callers never claim that a failed message was sent.
   const sendEmail = async (message: MailMessage, _kind: string): Promise<void> => {
     try {
-      if (config.RATE_LIMIT_ENABLED) {
-        const day = new Date().toISOString().slice(0, 10);
-        const count = await deps.redis.incr('meeting-hub:email:' + day);
-        await deps.redis.expire('meeting-hub:email:' + day, 172800, 'NX');
-        if (count > config.EMAIL_DAILY_LIMIT) throw new Error('Daily email limit reached');
-      }
       await mailer.send(message);
     } catch {
       recordEmailFailure();
