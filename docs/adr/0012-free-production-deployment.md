@@ -1,6 +1,6 @@
 # ADR 0012: Free production deployment prerequisite review
 
-Status: Proposed — blocked at Phase 11 Step 0; awaiting owner decision
+Status: Proposed — audio-only capacity spike approved; limits awaiting owner approval
 
 Date checked: 2026-12-03
 
@@ -138,3 +138,77 @@ All six registry checks succeeded for both target architectures. Documentation
 only; no E2E run, cloud action, provider request or server deployment. Production
 configuration, threat model, hardening, backups, CI, runbook and rehearsal remain
 deferred behind Step 0. No PR merge or claim of green main CI is made.
+
+## Approved audio-track spike (2026-12-03)
+
+The owner approved investigating 2 OCPU / 12 GB with audio-only Track Egress per
+participant. RoomComposite and headless Chrome are excluded. If a fallback mix is
+required later, generate it with FFmpeg from the stored participant tracks after
+the room closes, preserving start-time offsets. Do not introduce a mixed Egress.
+Existing application RoomComposite fallback remains a required future change;
+this spike does not change product recording behavior.
+
+Scripts are in `deploy/spikes/`; `.github/workflows/capacity-arm.yml` provides a
+manual native ARM64 runner (`ubuntu-24.04-arm`). **Neither native ARM64 nor QEMU
+was run here.** Docker's Linux engine is unavailable and GitHub CLI is unauthenticated.
+The workflow is restricted to public repositories to avoid private billed minutes.
+It has not been dispatched. No cloud or provider account was accessed.
+
+### Results and uncertainty
+
+| Requested measurement                                              | Result                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------- |
+| Idle CPU/memory: web, API, worker                                  | Not measured; no production stack exists                |
+| Idle CPU/memory: PostgreSQL, Redis, Garage, LiveKit, Egress, Caddy | Not measured; native ARM64 harness provided             |
+| Egress CPU/memory at 1, 2, 4, 6 concurrent audio tracks            | Not measured; harness measures stages and idle baseline |
+| LiveKit CPU with N audio+video publishers/subscribers              | Not measured; N=1/2/4/6, synthetic 360p15 video planned |
+| FFmpeg normalization and silence trimming: 10-minute track         | Not measured; three-repetition microbenchmark provided  |
+| FFmpeg normalization and silence trimming: 60-minute track         | Not measured; three-repetition microbenchmark provided  |
+
+No seconds, CPU percentages or memory observations are estimated as measurements.
+Local validation only covers Python syntax, ARM preflight refusal and workflow
+structure. The harness excludes S3 recording uploads and actual application
+processing; consult its README before treating results as capacity evidence.
+
+### Provisional limits for review — estimates, not enforced or validated
+
+Start with **one global room**, **four participants per room**, one microphone
+audio track per participant and 360p15 video. No concurrent screen sharing in this
+initial budget. Investigate six participants as overload margin, not an approved
+product limit. Actual publication count and video bitrate must be bounded server
+side before enabling production rooms.
+
+Heavy worker concurrency: **one globally**, including normalization, trimming,
+mixing, PDF rendering and backup compression. While any room or recording is
+active, admit no new heavy jobs. A room request must wait for an already-running
+heavy job to finish before opening; merely delaying new jobs is insufficient to
+prevent overlap. Redis/API lightweight work continues. Require room activity and
+heavy-job admission to share a durable global lease/lock with crash recovery.
+Audio waiting for processing still expires at the existing 48-hour TTL; scheduling
+must not extend retention. No scheduling implementation is authorized yet.
+
+| Container                           | Proposed memory ceiling (MiB) |
+| ----------------------------------- | ----------------------------: |
+| web                                 |                           256 |
+| API                                 |                           512 |
+| worker (one heavy job)              |                         1,536 |
+| PostgreSQL                          |                         1,536 |
+| Redis                               |                           256 |
+| Garage                              |                           384 |
+| LiveKit server                      |                           768 |
+| LiveKit Egress (direct tracks only) |                         2,048 |
+| Caddy                               |                           128 |
+| **Container total**                 |          **7,424 (7.25 GiB)** |
+
+Reserve **2 GiB for OS/Docker**, leaving **2.75 GiB** out of a nominal 12 GiB for
+additional cache, kernel/network buffers and transient demand. Even interpreting
+12 GB as decimal leaves about 1.93 GiB beyond those allocations. Check actual
+MemTotal before applying limits. All ceilings are planning estimates; notably
+the Egress ceiling is below the generic 4 GB recommendation and requires direct
+track validation. Do not count idle usage as peak usage or assume a memory limit
+reserves physical RAM. CPU remains two cores shared by all services.
+
+These limits are a candidate experiment configuration, **not production capacity
+approval**. Acceptance requires the measurements and soak described in the spike
+README, then an owner decision. The rest of Phase 11 remains deferred. Exact
+Gemini project quotas still require the manual check identified above.
