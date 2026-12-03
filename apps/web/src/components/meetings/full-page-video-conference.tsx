@@ -38,10 +38,15 @@ export function FullPageVideoConference({ recording, onLeave }: Props) {
   );
   const screenTrack = availableTracks.find((track) => track.source === Track.Source.ScreenShare);
 
-  useEffect(() => {
-    const identity = screenTrack?.participant.identity ?? participants[0]?.identity;
-    if (identity) setFocused({ identity, source: screenTrack?.source ?? Track.Source.Camera });
-  }, [screenTrack?.participant.identity, screenTrack?.source, participants[0]?.identity]);
+  const autoIdentity = screenTrack?.participant.identity ?? participants[0]?.identity;
+  const autoSource = screenTrack?.source ?? Track.Source.Camera;
+  const autoFocusKey = `${autoIdentity ?? ''}:${autoSource}`;
+  const [previousAutoFocusKey, setPreviousAutoFocusKey] = useState(autoFocusKey);
+  // Reset manual focus when the shared screen or leading participant changes.
+  if (previousAutoFocusKey !== autoFocusKey) {
+    setPreviousAutoFocusKey(autoFocusKey);
+    setFocused(autoIdentity ? { identity: autoIdentity, source: autoSource } : undefined);
+  }
 
   const currentTrack =
     availableTracks.find(
@@ -58,10 +63,17 @@ export function FullPageVideoConference({ recording, onLeave }: Props) {
   }, []);
 
   useEffect(() => {
-    showControls();
-    const onFullscreen = () => setNativeFullscreen(document.fullscreenElement === root.current);
+    const container = root.current;
+    hideTimer.current = setTimeout(() => setControlsVisible(false), 3500);
+    const onFullscreen = () => {
+      setNativeFullscreen(document.fullscreenElement === container);
+      showControls();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && fallbackFullscreen) setFallbackFullscreen(false);
+      if (event.key === 'Escape' && fallbackFullscreen) {
+        setFallbackFullscreen(false);
+        showControls();
+      }
     };
     document.addEventListener('fullscreenchange', onFullscreen);
     document.addEventListener('keydown', onKeyDown);
@@ -69,7 +81,7 @@ export function FullPageVideoConference({ recording, onLeave }: Props) {
       document.removeEventListener('fullscreenchange', onFullscreen);
       document.removeEventListener('keydown', onKeyDown);
       if (hideTimer.current) clearTimeout(hideTimer.current);
-      if (document.fullscreenElement === root.current) void document.exitFullscreen();
+      if (document.fullscreenElement === container) void document.exitFullscreen();
     };
   }, [fallbackFullscreen, showControls]);
 
@@ -87,6 +99,7 @@ export function FullPageVideoConference({ recording, onLeave }: Props) {
   };
 
   const exitFullscreen = async () => {
+    showControls();
     setFallbackFullscreen(false);
     if (document.fullscreenElement === root.current)
       await document.exitFullscreen().catch(() => {});
