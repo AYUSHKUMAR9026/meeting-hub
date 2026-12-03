@@ -302,7 +302,7 @@ const ROUTES: Record<string, RouteSpec> = {
     request: async (ctx) => ({ url: `/v1/meetings/${await insertMeeting(ctx)}/capacity` }),
   },
   'POST /v1/meetings/:id/room/wait': {
-    access: 'meeting.update_any',
+    access: 'meeting.update',
     success: 200,
     request: async (ctx) => ({ url: `/v1/meetings/${await insertMeeting(ctx)}/room/wait` }),
   },

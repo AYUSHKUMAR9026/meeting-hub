@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 
 type Capacity = {
   live: boolean;
+  busy: boolean;
   waiting: boolean;
   maxRooms: number;
   maxParticipants: number;
@@ -35,7 +36,7 @@ export function ServerCapacity({ id, processing = false }: { id: string; process
       {state.live && processing && (
         <p role="status">Waiting for the server to finish a live call</p>
       )}
-      {state.live && !processing && (
+      {state.busy && !processing && (
         <>
           <p>The server is busy with another meeting. Try again in a few minutes</p>
           {state.waiting ? (
@@ -61,7 +62,7 @@ export function ServerCapacity({ id, processing = false }: { id: string; process
           )}
         </>
       )}
-      {!state.live && state.waiting && (
+      {!state.busy && state.waiting && (
         <p role="status">A meeting slot may now be available. You can try starting your meeting.</p>
       )}
       {error && <p role="alert">{error}</p>}

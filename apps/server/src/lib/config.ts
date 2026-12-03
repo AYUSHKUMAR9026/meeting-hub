@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -14,6 +15,10 @@ const MiB = 1024 * 1024;
 /** S3 limits for multipart parts (every part but the last must be at least 5 MiB). */
 const MIN_PART_SIZE = 5 * MiB;
 const MAX_PART_SIZE = 5 * 1024 * MiB;
+const developmentFingerprints = new Set([
+  'a8ae6e6ee929abea3afcfc5258c8ccd6f85273e0d4626d26c7279f3250f77c8e',
+  '408f3f6c85f213ebd78673f68683cbf385b989f389b18507ced782664be10fd6',
+]);
 
 /** Parses "flag.a=true,flag.b=false" into a record. Throws a descriptive message on bad input. */
 export function parseFlagOverrides(raw: string): Record<string, boolean> {
@@ -210,7 +215,8 @@ export const configSchema = z
         if (
           value.length < 32 ||
           new Set(value).size < 12 ||
-          /development|meeting.hub|changeme|example/i.test(value)
+          /development|meeting.hub|change.?me|example|test.?secret/i.test(value) ||
+          developmentFingerprints.has(createHash('sha256').update(value).digest('hex'))
         )
           reject(key, 'must be a strong generated production secret');
       }
@@ -257,6 +263,30 @@ export const configSchema = z
         const password = decodeURIComponent(new URL(c[key]).password);
         if (password.length < 32 || new Set(password).size < 12)
           reject(key, 'requires a strong generated password');
+      }
+      if (c.S3_ACCESS_KEY_ID.length < 20 || /^GK0123456789abcdef/i.test(c.S3_ACCESS_KEY_ID))
+        reject('S3_ACCESS_KEY_ID', 'requires a generated production access key');
+      for (const [provider, key] of [
+        ['groq', 'GROQ_API_KEY'],
+        ['gemini', 'GEMINI_API_KEY'],
+      ] as const) {
+        if (
+          [c.TRANSCRIPTION_PROVIDER, c.LLM_PROVIDER, c.LLM_FALLBACK_PROVIDER].includes(provider) &&
+          (c[key]?.length ?? 0) < 20
+        )
+          reject(key, 'requires a production provider key');
+      }
+      if (!c.EMAIL_FROM || /@[^>\s]*\.local[>\s]*$/.test(c.EMAIL_FROM))
+        reject('EMAIL_FROM', 'requires an approved production sender');
+      for (const key of [
+        'DATABASE_URL',
+        'REDIS_URL',
+        'LIVEKIT_URL',
+        'S3_ENDPOINT',
+        'LIVEKIT_EGRESS_S3_ENDPOINT',
+      ] as const) {
+        if (c[key] && /localhost|^127\.|^0\.0\.0\.0$|\[::1\]/i.test(new URL(c[key]).hostname))
+          reject(key, 'localhost URLs are refused in production');
       }
     }
     if (c.EMAIL_TRANSPORT === 'smtp' && !c.SMTP_HOST)

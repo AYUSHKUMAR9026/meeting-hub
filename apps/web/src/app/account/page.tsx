@@ -18,7 +18,7 @@ export default function AccountPage() {
         onSubmit={(event) => {
           event.preventDefault();
           void authClient
-            .deleteUser({ password, callbackURL: '/login' })
+            .deleteUser({ password, callbackURL: '/sign-in' })
             .then(({ error }) => {
               setPassword('');
               setMessage(

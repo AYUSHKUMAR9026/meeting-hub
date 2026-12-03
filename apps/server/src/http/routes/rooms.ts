@@ -12,6 +12,7 @@ import {
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import { workspaceActorOf } from '../../modules/auth';
 import type { ApiDeps } from '../../deps';
+import { ForbiddenError } from '../../lib/errors';
 import { problems, WORKSPACE_ERRORS } from './problems';
 
 export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { deps }, done) => {
@@ -44,7 +45,7 @@ export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
   app.post(
     '/v1/meetings/:id/room/wait',
     {
-      config: { ...config, access: { ...config.access, action: 'meeting.update_any' } },
+      config: { ...config, access: { ...config.access, action: 'meeting.update' } },
       schema: {
         params: meetingParamsSchema,
         response: { 200: z.object({ waiting: z.boolean() }) },
@@ -53,7 +54,7 @@ export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
     async (req) => {
       const actor = workspaceActorOf(req);
       const view = await deps.rooms.view(actor, req.params.id);
-      if (!view.canHost) throw new Error('Only the host can request a room');
+      if (!view.canHost) throw new ForbiddenError('Only the host can request a room');
       await deps.redis.set(
         `meeting-hub:room-wait:${req.params.id}:${actor.userId}`,
         '1',
@@ -78,6 +79,7 @@ export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
         response: {
           200: z.object({
             live: z.boolean(),
+            busy: z.boolean(),
             waiting: z.boolean(),
             maxRooms: z.number(),
             maxParticipants: z.number(),
@@ -89,11 +91,12 @@ export const roomRoutes: FastifyPluginCallbackZod<{ deps: ApiDeps }> = (app, { d
     },
     async (req) => {
       const actor = workspaceActorOf(req);
-      const live = await deps.db.pool.query(
-        'select 1 from room_sessions where ended_at is null limit 1',
+      const live = await deps.db.pool.query<{ count: number }>(
+        'select count(*)::int as count from room_sessions where ended_at is null',
       );
       return {
-        live: !!live.rowCount,
+        live: live.rows[0]!.count > 0,
+        busy: live.rows[0]!.count >= deps.config.MAX_CONCURRENT_ROOMS,
         waiting: !!(await deps.redis.get(`meeting-hub:room-wait:${req.params.id}:${actor.userId}`)),
         maxRooms: deps.config.MAX_CONCURRENT_ROOMS,
         maxParticipants: deps.config.MAX_PARTICIPANTS_PER_ROOM,
